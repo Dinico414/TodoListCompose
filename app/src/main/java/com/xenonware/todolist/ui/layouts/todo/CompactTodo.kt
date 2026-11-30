@@ -10,6 +10,7 @@ import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.EaseOut
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -30,7 +31,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -44,18 +44,17 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.FilterAlt
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SortByAlpha
-import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.material3.MaterialTheme.typography
-import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -63,7 +62,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -103,10 +101,13 @@ import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.xenon.mylibrary.ActivityScreen
+import com.xenon.mylibrary.DrawerMode
+import com.xenon.mylibrary.rememberAdaptiveDrawerState
 import com.xenon.mylibrary.res.FloatingToolbarContent
 import com.xenon.mylibrary.res.GoogleProfilBorder
 import com.xenon.mylibrary.res.GoogleProfilePicture
 import com.xenon.mylibrary.res.SpannedModeFAB
+import com.xenon.mylibrary.res.ToolbarSlot
 import com.xenon.mylibrary.res.XenonDialog
 import com.xenon.mylibrary.res.XenonSnackbar
 import com.xenon.mylibrary.theme.DeviceConfigProvider
@@ -117,9 +118,9 @@ import com.xenon.mylibrary.values.LargestPadding
 import com.xenon.mylibrary.values.LargestSpacing
 import com.xenon.mylibrary.values.MediumLargePadding
 import com.xenon.mylibrary.values.MediumPadding
-import com.xenon.mylibrary.values.NoPadding
 import com.xenon.mylibrary.values.SmallPadding
 import com.xenon.mylibrary.values.SmallSpacing
+import com.xenon.mylibrary.values.ToolBarHeight
 import com.xenonware.todolist.R
 import com.xenonware.todolist.data.SharedPreferenceManager
 import com.xenonware.todolist.presentation.sign_in.GoogleAuthUiClient
@@ -153,6 +154,11 @@ import java.util.Calendar
 import java.util.Locale
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration.Companion.milliseconds
+
+private val DrawerWidth = 360.dp
+
+/** Width of the docked vertical toolbar rail, shown in landscape. */
+private val RailWidth = 72.dp
 
 @SuppressLint("ConfigurationScreenWidthHeight")
 @Composable
@@ -204,11 +210,11 @@ fun CompactTodo(
             }
         }
 
-        val isSplitNavigation =
-            deviceConfig.isSurfaceDuo && isLandscape && isSpannedUiEnabled && deviceConfig.isSpannedMode
+        val spannedCapable = deviceConfig.isSpannedLandscape && isSpannedUiEnabled
 
         val isLargeScreen =
-            (layoutType == LayoutType.MEDIUM || layoutType == LayoutType.EXPANDED) && (!deviceConfig.isSurfaceDuo || isSplitNavigation)
+            (layoutType == LayoutType.MEDIUM || layoutType == LayoutType.EXPANDED) && (!deviceConfig.isSurfaceDuo || spannedCapable)
+
         // ============================================================================
         // 2. ViewModel & Application Context
         // ============================================================================
@@ -301,7 +307,15 @@ fun CompactTodo(
         val screenHazeState = rememberHazeState()
         var showSortDialog by remember { mutableStateOf(false) }
         var showFilterDialog by remember { mutableStateOf(false) }
-        val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+        val drawerState = rememberAdaptiveDrawerState()
+
+        val isSplitNavigation = spannedCapable && drawerState.isPinned
+
+        // Landscape always uses the docked side rail. The toolbar lays the rail out itself when it
+        // is handed this flag, so the screen no longer hosts it in ActivityScreen's right sliver;
+        // phones get the same rail as tablets rather than a second presentation to maintain.
+        val useVerticalToolbar = isLandscape && !isSplitNavigation
+
         val scope = rememberCoroutineScope()
         val snackbarHostState = remember { SnackbarHostState() }
         val lazyListState = rememberLazyListState()
@@ -368,8 +382,8 @@ fun CompactTodo(
             }
         }
 
-        LaunchedEffect(drawerState.isClosed) {
-            if (drawerState.isClosed) {
+        LaunchedEffect(drawerState.isOpen) {
+            if (!drawerState.isOpen) {
                 todoViewModel.clearAllSelections()
             }
         }
@@ -398,43 +412,16 @@ fun CompactTodo(
         }
 
         val contentInner = @Composable {
-            if (showUnsavedChangesDialog) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .hazeEffect(screenHazeState)
-                ) {
-                    XenonDialog(
-                        onDismissRequest = { showUnsavedChangesDialog = false },
-                        properties = DialogProperties(usePlatformDefaultWidth = true),
-                        title = stringResource(R.string.unsaved_changes),
-                        confirmButtonText = stringResource(R.string.proceed),
-                        onConfirmButtonClick = {
-                            showUnsavedChangesDialog = false
-                            dismissAction()
-                        },
-                        containerColor = colorScheme.errorContainer,
-                        dismissIconButtonContainerColor = colorScheme.error.copy(alpha = 0.15f),
-                        dismissIconButtonContentColor = colorScheme.onErrorContainer.copy(
-                            alpha = 0.8f
-                        ),
-                        confirmContainerColor = colorScheme.error,
-                        confirmContentColor = colorScheme.onError,
-                        content = {
-                            Text(stringResource(R.string.warning_datalost))
-                        },
-                    )
-                }
-            }
-            Scaffold(snackbarHost = {
-                SnackbarHost(hostState = snackbarHostState) { snackbarData ->
-                    XenonSnackbar(
-                        snackbarData = snackbarData,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                        maxLines = 2
-                    )
-                }
-            }, bottomBar = {
+            // ONE toolbar entry point with two presentations, both driven by the same call.
+            // `useVerticalToolbar = true` makes it render the rail plus the bottom search field;
+            // `false` gives the ordinary horizontal floating bar. Which *host* it is placed in is
+            // the only difference: the rail goes in ActivityScreen's right sliver (its own column),
+            // the horizontal bar in the bottom bar slot.
+            val floatingToolbar: @Composable (ToolbarSlot) -> Unit = { slot ->
+                // Spanned is decided by the app, not read from the library's internal composition
+                // local \u2014 that local is provided inside ActivityScreen, so reading it here always
+                // returned the default false and the spanned toolbar never rendered.
+                val isSpannedNow = spannedCapable
                 val bottomPaddingNavigationBar =
                     WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
                 val imePaddingValues = WindowInsets.ime.asPaddingValues()
@@ -475,20 +462,36 @@ fun CompactTodo(
                     },
                     isSearchActive = isSearchActive,
                     onIsSearchActiveChange = { isSearchActive = it },
+                    useVerticalToolbar = useVerticalToolbar,
+                    // Must match the width ActivityScreen gives the rail below, otherwise the
+                    // bottom search bar centres against the wrong space and drifts off-centre.
+                    railWidth = RailWidth,
+                    slot = slot,
                     defaultContent = { iconsAlphaDuration, showActionIconsExceptSearch ->
-                        Row {
-                            val iconAlphaTarget = if (isSearchActive) 0f else 1f
+                        // Deliberately NOT keyed on `showTaskSheet`. This lambda decides whether
+                        // the actions are emitted as a `Column` (rail) or a `Row` (horizontal
+                        // bar), and the rail's own host keeps drawing a rail while a sheet is
+                        // open. Folding the sheet into this flag made the caller emit a Row into
+                        // the still-vertical rail the moment a sheet appeared, so the icons
+                        // rearranged themselves sideways. The rail-vs-bar choice is a property
+                        // of the host, not of the sheet.
+                        val inRail = useVerticalToolbar && !deviceConfig.isSurfaceDuo
+                        val iconAlphaTarget = if (isSearchActive && !inRail) 0f else 1f
+                        val iconsEnabled =
+                            (inRail || !isSearchActive) && showActionIconsExceptSearch
 
+                        @Composable
+                        fun Actions() {
                             val sortIconAlpha by animateFloatAsState(
                                 targetValue = iconAlphaTarget, animationSpec = tween(
                                     durationMillis = iconsAlphaDuration,
-                                    delayMillis = if (isSearchActive) 0 else 0
+                                    delayMillis = if (isSearchActive && !inRail) 0 else 0
                                 ), label = "SortIconAlpha"
                             )
                             IconButton(
                                 onClick = { showSortDialog = true },
                                 modifier = Modifier.alpha(sortIconAlpha),
-                                enabled = !isSearchActive && showActionIconsExceptSearch
+                                enabled = iconsEnabled
                             ) {
                                 Icon(
                                     Icons.Rounded.SortByAlpha,
@@ -500,13 +503,13 @@ fun CompactTodo(
                             val filterIconAlpha by animateFloatAsState(
                                 targetValue = iconAlphaTarget, animationSpec = tween(
                                     durationMillis = iconsAlphaDuration,
-                                    delayMillis = if (isSearchActive) 100 else 0
+                                    delayMillis = if (isSearchActive && !inRail) 100 else 0
                                 ), label = "FilterIconAlpha"
                             )
                             IconButton(
                                 onClick = { showFilterDialog = true },
                                 modifier = Modifier.alpha(filterIconAlpha),
-                                enabled = !isSearchActive && showActionIconsExceptSearch
+                                enabled = iconsEnabled
                             ) {
                                 Icon(
                                     Icons.Rounded.FilterAlt,
@@ -518,13 +521,13 @@ fun CompactTodo(
                             val settingsIconAlpha by animateFloatAsState(
                                 targetValue = iconAlphaTarget, animationSpec = tween(
                                     durationMillis = iconsAlphaDuration,
-                                    delayMillis = if (isSearchActive) 200 else 0
+                                    delayMillis = if (isSearchActive && !inRail) 200 else 0
                                 ), label = "SettingsIconAlpha"
                             )
                             IconButton(
                                 onClick = onOpenSettings,
                                 modifier = Modifier.alpha(settingsIconAlpha),
-                                enabled = !isSearchActive && showActionIconsExceptSearch
+                                enabled = iconsEnabled
                             ) {
                                 Icon(
                                     Icons.Rounded.Settings,
@@ -533,6 +536,48 @@ fun CompactTodo(
                                 )
                             }
                         }
+
+                        if (inRail) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Actions()
+                            }
+                        } else {
+                            Row { Actions() }
+                        }
+                    },
+                    // Keyed on the sheet alone, *not* `&& !useVerticalToolbar`. The rail's own
+                    // `fabContent()` already prefers `fabOverride` when it is supplied, so
+                    // suppressing it in rail mode was the only reason the save button never
+                    // appeared there: the rail fell through to drawing its own "add" FAB and the
+                    // sheet could not be saved from the vertical toolbar.
+                    fabOverride = if (showTaskSheet) {
+                        @Composable {
+                            val taskTitle by taskEditingViewModel.taskTitle.collectAsStateWithLifecycle()
+                            val canSave = taskTitle.isNotBlank()
+                            FloatingActionButton(
+                                onClick = {
+                                    if (canSave) {
+                                        saveTrigger = true
+                                    }
+                                },
+                                containerColor = colorScheme.primary,
+                                contentColor = if (canSave) colorScheme.onPrimary else colorScheme.onPrimary.copy(
+                                    alpha = 0.38f
+                                )
+                            ) {
+                                Icon(Icons.Rounded.Save, contentDescription = "Save task")
+                            }
+                        }
+                    } else null,
+                    isSpannedMode = isSpannedNow,
+                    fabOnLeftInSpannedMode = deviceConfig.fabOnLeft,
+                    spannedModeHingeGap = deviceConfig.hingeGapDp,
+                    spannedModeFab = {
+                        SpannedModeFAB(
+                            hazeState = hazeState,
+                            onClick = deviceConfig.toggleFabSide,
+                            modifier = Modifier.padding(bottom = animatedBottomPadding),
+                        )
                     },
                     contentOverride = if (showTaskSheet) {
                         @Composable {
@@ -649,37 +694,109 @@ fun CompactTodo(
                             }
                         }
                     } else null,
+                )
+            }
 
-                    fabOverride = if (showTaskSheet) {
-                        @Composable {
-                            val taskTitle by taskEditingViewModel.taskTitle.collectAsStateWithLifecycle()
-                            val canSave = taskTitle.isNotBlank()
-                            FloatingActionButton(
-                                onClick = {
-                                    if (canSave) {
-                                        saveTrigger = true
-                                    }
+            val taskSheetOverlay: @Composable () -> Unit = {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    val scrimAlpha = 0.6f * (1f - backProgress / 2)
+                    AnimatedVisibility(
+                        visible = showTaskSheet,
+                        enter = fadeIn(tween(300)),
+                        // The dimming lingers after the sheet is gone: a slower fade-out reads as
+                        // the screen settling rather than snapping back to brightness.
+                        exit = fadeOut(tween(750))
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(colorScheme.scrim.copy(alpha = scrimAlpha))
+                                .combinedClickable(
+                                    onClick = { handleDismissRequest() },
+                                    indication = null,
+                                    interactionSource = remember { MutableInteractionSource() })
+                        )
+                    }
+
+                    AnimatedVisibility(
+                        visible = showTaskSheet,
+                        enter = slideInVertically(initialOffsetY = { it }),
+                        exit = slideOutVertically(
+                            targetOffsetY = { it },
+                            animationSpec = spring(stiffness = Spring.StiffnessMediumLow)
+                        )
+                    ) {
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer {
+                                    translationY = backProgress * (size.height * 0.2f)
+                                    val exponentialProgress =
+                                        kotlin.math.sqrt(backProgress.toDouble()).toFloat()
+                                    val radius = (exponentialProgress * 40).dp
+                                    shape = RoundedCornerShape((radius))
+                                    clip = true
                                 },
-                                containerColor = colorScheme.primary,
-                                contentColor = if (canSave) colorScheme.onPrimary else colorScheme.onPrimary.copy(
-                                    alpha = 0.38f
-                                )
-                            ) {
-                                Icon(Icons.Rounded.Save, contentDescription = "Save task")
+                            color = if (isBlackedOut) Color.Black else colorScheme.surfaceContainer,
+                        ) {
+                            when {
+                                showTaskSheet -> {
+                                    key(editingTask?.id ?: "new_task") {
+                                        TaskSheet(
+                                            onDismiss = handleDismissRequest,
+                                            onSave = { task, desc, prio, listId, forceLocal, dueDate, dueH, dueM, steps ->
+                                                viewModel.saveTask(
+                                                    task,
+                                                    desc,
+                                                    prio,
+                                                    listId,
+                                                    forceLocal,
+                                                    dueDate,
+                                                    dueH,
+                                                    dueM,
+                                                    steps
+                                                )
+                                                dismissAction()
+                                            },
+                                            taskEditingViewModel = taskEditingViewModel,
+                                            isBlackThemeActive = isBlackedOut,
+                                            isCoverModeActive = false,
+                                            showDatePicker = showDatePicker,
+                                            showTimePicker = showTimePicker,
+                                            onDatePickerDismiss = { showDatePicker = false },
+                                            onTimePickerDismiss = { showTimePicker = false },
+                                            onTaskTitleChange = { textState = it },
+                                            saveTrigger = saveTrigger,
+                                            onSaveTriggerConsumed = { saveTrigger = false },
+                                            onDateChange = { newDate ->
+                                                selectedDueDateMillis = newDate
+                                            },
+                                            onTimeChange = { hour, minute ->
+                                                selectedDueTimeHour = hour
+                                                selectedDueTimeMinute = minute
+                                            },
+                                            backProgress = backProgress,
+                                            allLists = todoViewModel.drawerItems.toList(),
+                                            onAddNewList = { name -> todoViewModel.onConfirmAddNewList(name) },
+                                            isLargeScreenLayout = isLargeScreen,
+                                            // A pinned drawer already owns the left edge, so the
+                                            // sheet must not re-apply the start window inset.
+                                            isDrawerPinned = drawerState.isPinned
+                                        )
+                                    }
+                                }
                             }
                         }
-                    } else null,
-                    isSpannedMode = deviceConfig.isSpannedMode && !isSplitNavigation,
-                    fabOnLeftInSpannedMode = deviceConfig.fabOnLeft,
-                    spannedModeHingeGap = deviceConfig.hingeGapDp,
-                    spannedModeFab = {
-                        SpannedModeFAB(
-                            hazeState = hazeState,
-                            onClick = deviceConfig.toggleFabSide,
-                            modifier = Modifier.padding(bottom = animatedBottomPadding),
-                        )
-                    })
-            }) { scaffoldPadding ->
+                    }
+                }
+            }
+
+            // The Scaffold is kept only for its `scaffoldPadding` (the system insets the content
+            // already expects). It deliberately has **no** `snackbarHost`: the snackbar is handed
+            // to ActivityScreen instead, so it renders inside the content pane \u2014 centred, capped
+            // in width, and lifted clear of the floating toolbar \u2014 rather than spanning the
+            // whole window including under a pinned drawer and the rail.
+            Scaffold { scaffoldPadding ->
                 ActivityScreen(
                     modifier = Modifier
                         .fillMaxSize()
@@ -687,37 +804,38 @@ fun CompactTodo(
                         .hazeSource(hazeState)
                         .onSizeChanged { _ ->
                         },
+
+                    snackbarHost = {
+                        SnackbarHost(hostState = snackbarHostState) { snackbarData ->
+                            XenonSnackbar(
+                                snackbarData = snackbarData,
+                                maxLines = 2
+                            )
+                        }
+                    },
                     titleText = stringResource(id = R.string.app_name),
 
                     expandable = isAppBarExpandable,
 
-                    navigationIconStartPadding = if (!isLargeScreen && !isSplitNavigation) MediumPadding else NoPadding,
-                    navigationIconPadding = if (!isLargeScreen && !isSplitNavigation) {
-                        if (state.isSignInSuccessful) SmallPadding else MediumPadding
-                    } else NoPadding,
-                    navigationIconSpacing = if (!isLargeScreen && !isSplitNavigation) SmallSpacing else NoPadding,
+                    navigationIconStartPadding = MediumPadding,
+                    navigationIconPadding = if (state.isSignInSuccessful) {
+                        SmallPadding
+                    } else {
+                        MediumPadding
+                    },
+                    navigationIconSpacing = SmallSpacing,
 
                     navigationIcon = {
-                        if (!isLargeScreen && !isSplitNavigation) {
-                            Icon(
-                                Icons.Rounded.Menu,
-                                contentDescription = stringResource(R.string.open_navigation_menu),
-                                modifier = Modifier.size(24.dp)
-                            )
-                        }
+                        Icon(
+                            Icons.Rounded.Menu,
+                            contentDescription = stringResource(R.string.open_navigation_menu),
+                            modifier = Modifier.size(24.dp)
+                        )
                     },
-
-                    onNavigationIconClick = {
-                        if (!isLargeScreen && !isSplitNavigation) {
-                            scope.launch {
-                                if (drawerState.isClosed) drawerState.open() else drawerState.close()
-                            }
-                        }
-                    },
-                    hasNavigationIconExtraContent = state.isSignInSuccessful && (!isLargeScreen && !isSplitNavigation),
+                    hasNavigationIconExtraContent = state.isSignInSuccessful,
 
                     navigationIconExtraContent = {
-                        if (state.isSignInSuccessful && (!isLargeScreen && !isSplitNavigation)) {
+                        if (state.isSignInSuccessful) {
                             Box(contentAlignment = Alignment.Center) {
                                 GoogleProfilBorder(
                                     isSignedIn = true,
@@ -737,6 +855,36 @@ fun CompactTodo(
 
                     actions = {},
                     isLargeScreenLayout = isLargeScreen,
+                    drawerState = drawerState,
+                    isSpannedMode = spannedCapable,
+                    isNavigationTapDisabled = isSplitNavigation,
+                    allowDrawerPinning = !deviceConfig.isSurfaceDuo || spannedCapable,
+                    drawerWidth = DrawerWidth,
+                    // The screen hosts the toolbar itself now: rail in its right column, search
+                    // bar in the bottom slot. It also refuses the rail on a Surface Duo.
+                    toolbar = floatingToolbar,
+                    useVerticalToolbar = useVerticalToolbar,
+                    railWidth = RailWidth,
+                    overlayContent = taskSheetOverlay,
+                    // Drives both "the bar slides in" and "the overlay drawer is disabled".
+                    sheetOpen = showTaskSheet,
+                    drawerContent = { mode ->
+                        TodoListContent(
+                            viewModel = todoViewModel,
+                            layoutType = layoutType,
+                            signInViewModel = signInViewModel,
+                            googleAuthUiClient = googleAuthUiClient,
+                            onDrawerItemClicked = { _ ->
+                                if (mode == DrawerMode.Overlay) {
+                                    scope.launch { drawerState.close() }
+                                } else {
+                                    todoViewModel.clearAllSelections()
+                                }
+                            },
+                            isSpannedUiEnabled = isSplitNavigation,
+                            mode = mode
+                        )
+                    },
                     content = {
                         Box(Modifier.fillMaxSize()) {
                             Column(
@@ -748,22 +896,36 @@ fun CompactTodo(
                                     Box(
                                         modifier = Modifier
                                             .weight(1f)
-                                            .padding(scaffoldPadding)
-                                            .fillMaxWidth(), contentAlignment = Alignment.Center
+                                            // Vertical only: an empty state centres itself,
+                                            // so any horizontal component of the scaffold
+                                            // padding must not survive, or it pushes the
+                                            // content sideways and off the pane's centre.
+                                            .padding(
+                                                top = scaffoldPadding.calculateTopPadding(),
+                                                bottom = scaffoldPadding.calculateBottomPadding(),
+                                            )
+                                            .fillMaxWidth(),
+                                        contentAlignment = Alignment.Center
                                     ) {
-                                        Row(
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                            verticalAlignment = Alignment.CenterVertically
+                                        Column(
+                                            horizontalAlignment = Alignment.CenterHorizontally
                                         ) {
+
+                                            Icon(
+                                                imageVector = Icons.Rounded.Check,
+                                                contentDescription = null,
+                                                tint = colorScheme.onSurface,
+                                                modifier = Modifier.size(80.dp)
+                                            )
+
+                                            Spacer(Modifier.height(8.dp))
+
                                             Text(
                                                 text = stringResource(R.string.all_done),
                                                 fontFamily = QuicksandTitleVariable,
-                                                style = typography.titleLarge,
-                                            )
-
-                                            Icon(
-                                                painter = painterResource(R.drawable.trophy_24px),
-                                                contentDescription = null
+                                                style = typography.titleLarge.copy(
+                                                    fontSize = typography.titleLarge.fontSize * 1.1f
+                                                ),
                                             )
                                         }
                                     }
@@ -771,8 +933,16 @@ fun CompactTodo(
                                     Box(
                                         modifier = Modifier
                                             .weight(1f)
-                                            .padding(scaffoldPadding)
-                                            .fillMaxWidth(), contentAlignment = Alignment.Center
+                                            // Vertical only: an empty state centres itself,
+                                            // so any horizontal component of the scaffold
+                                            // padding must not survive, or it pushes the
+                                            // content sideways and off the pane's centre.
+                                            .padding(
+                                                top = scaffoldPadding.calculateTopPadding(),
+                                                bottom = scaffoldPadding.calculateBottomPadding(),
+                                            )
+                                            .fillMaxWidth(),
+                                        contentAlignment = Alignment.Center
                                     ) {
                                         Text(
                                             text = stringResource(R.string.no_search_results),
@@ -792,7 +962,7 @@ fun CompactTodo(
                                         modifier = Modifier.weight(1f),
                                         contentPadding = PaddingValues(
                                             top = ExtraLargePadding,
-                                            bottom = scaffoldPadding.calculateBottomPadding() + MediumPadding,
+                                            bottom = ToolBarHeight + MediumPadding * 2,
                                         )
                                     ) {
                                         itemsIndexed(
@@ -934,93 +1104,6 @@ fun CompactTodo(
                         backProgress = 0f
                     }
                 }
-
-                Box(modifier = Modifier.fillMaxSize()) {
-                    val scrimAlpha = 0.6f * (1f - backProgress / 2)
-                    AnimatedVisibility(
-                        visible = showTaskSheet,
-                        enter = fadeIn(tween(300)),
-                        exit = fadeOut(tween(300))
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(colorScheme.scrim.copy(alpha = scrimAlpha))
-                                .combinedClickable(
-                                    onClick = { handleDismissRequest() },
-                                    indication = null,
-                                    interactionSource = remember { MutableInteractionSource() })
-                        )
-                    }
-
-                    AnimatedVisibility(
-                        visible = showTaskSheet,
-                        enter = slideInVertically(initialOffsetY = { it }),
-                        exit = slideOutVertically(
-                            targetOffsetY = { it },
-                            animationSpec = spring(stiffness = Spring.StiffnessMediumLow)
-                        )
-                    ) {
-                        Surface(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .graphicsLayer {
-                                    translationY = backProgress * (size.height * 0.2f)
-                                    val exponentialProgress =
-                                        kotlin.math.sqrt(backProgress.toDouble()).toFloat()
-                                    val radius = (exponentialProgress * 40).dp
-                                    shape = RoundedCornerShape((radius))
-                                    clip = true
-                                },
-                            color = if (isBlackedOut) Color.Black else colorScheme.surfaceContainer,
-                        ) {
-                            when {
-                                showTaskSheet -> {
-                                    key(editingTask?.id ?: "new_task") {
-                                        TaskSheet(
-                                            onDismiss = handleDismissRequest,
-                                            onSave = { task, desc, prio, listId, forceLocal, dueDate, dueH, dueM, steps ->
-                                                viewModel.saveTask(
-                                                    task,
-                                                    desc,
-                                                    prio,
-                                                    listId,
-                                                    forceLocal,
-                                                    dueDate,
-                                                    dueH,
-                                                    dueM,
-                                                    steps
-                                                )
-                                                dismissAction()
-                                            },
-                                            taskEditingViewModel = taskEditingViewModel,
-                                            isBlackThemeActive = isBlackedOut,
-                                            isCoverModeActive = false,
-                                            showDatePicker = showDatePicker,
-                                            showTimePicker = showTimePicker,
-                                            onDatePickerDismiss = { showDatePicker = false },
-                                            onTimePickerDismiss = { showTimePicker = false },
-                                            onTaskTitleChange = { textState = it },
-                                            saveTrigger = saveTrigger,
-                                            onSaveTriggerConsumed = { saveTrigger = false },
-                                            onDateChange = { newDate ->
-                                                selectedDueDateMillis = newDate
-                                            },
-                                            onTimeChange = { hour, minute ->
-                                                selectedDueTimeHour = hour
-                                                selectedDueTimeMinute = minute
-                                            },
-                                            backProgress = backProgress,
-                                            allLists = todoViewModel.drawerItems.toList(),
-                                            onAddNewList = { name -> todoViewModel.onConfirmAddNewList(name) },
-                                            isLargeScreenLayout = isLargeScreen
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
             }
         }
 
@@ -1029,125 +1112,83 @@ fun CompactTodo(
                     todoViewModel.showAddListDialog || todoViewModel.showRenameListDialog || todoViewModel.showConfirmDeleteDialog ||
                     showUnsavedChangesDialog
 
+            val dialogHazeProgress by animateFloatAsState(
+                targetValue = if (isAnyDialogOpen) 1f else 0f,
+                animationSpec = tween(durationMillis = 300, easing = EaseOut),
+                label = "dialogHazeProgress"
+            )
+
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .then(
-                        if (isAnyDialogOpen) Modifier.hazeSource(screenHazeState)
+                        if (isAnyDialogOpen || dialogHazeProgress > 0f) Modifier.hazeSource(screenHazeState)
                         else Modifier
                     )
             ) {
-                if (isLargeScreen || isSplitNavigation) {
-                    Row(modifier = Modifier.fillMaxSize()) {
-                        Box(modifier = if (isSplitNavigation) Modifier.weight(1f) else Modifier) {
-                            TodoListContent(
-                                viewModel = todoViewModel,
-                                layoutType = layoutType,
-                                signInViewModel = signInViewModel,
-                                googleAuthUiClient = googleAuthUiClient,
-                                onDrawerItemClicked = { _ -> },
-                                isSpannedUiEnabled = isSplitNavigation
-                            )
+                contentInner()
+            }
+
+            if (dialogHazeProgress > 0f) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .hazeEffect(screenHazeState) {
+                            alpha = dialogHazeProgress
                         }
-                        if (isSplitNavigation) {
-                            Box(
-                                modifier = Modifier
-                                    .background(colorScheme.surfaceDim)
-                                    .width(deviceConfig.hingeGapDp)
-                                    .fillMaxHeight()
-                            )
-                        }
-                        Box(modifier = Modifier.weight(1f)) {
-                            contentInner()
-                        }
-                    }
-                } else {
-                    ModalNavigationDrawer(
-                        drawerContent = {
-                            TodoListContent(
-                                viewModel = todoViewModel,
-                                layoutType = LayoutType.COMPACT,
-                                signInViewModel = signInViewModel,
-                                googleAuthUiClient = googleAuthUiClient,
-                                onDrawerItemClicked = { _ ->
-                                    scope.launch { drawerState.close() }
-                                }
-                            )
-                        }, drawerState = drawerState, gesturesEnabled = !showTaskSheet
-                    ) {
-                        contentInner()
-                    }
-                }
+                )
             }
 
             if (showSortDialog) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .hazeEffect(screenHazeState)
-                ) {
-                    DialogTaskItemSorting(
-                        currentSortOption = viewModel.currentSortOption,
-                        currentSortOrder = viewModel.currentSortOrder,
-                        onDismissRequest = { showSortDialog = false },
-                        onApplySort = { newOption, newOrder ->
-                            viewModel.setSortCriteria(newOption, newOrder)
-                        }
-                    )
-                }
+                DialogTaskItemSorting(
+                    currentSortOption = viewModel.currentSortOption,
+                    currentSortOrder = viewModel.currentSortOrder,
+                    onDismissRequest = { showSortDialog = false },
+                    onApplySort = { newOption, newOrder ->
+                        viewModel.setSortCriteria(newOption, newOrder)
+                    }
+                )
             }
 
             if (showFilterDialog) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .hazeEffect(screenHazeState)
-                ) {
-                    DialogTaskItemFiltering(
-                        initialFilterStates = viewModel.filterStates.toMap(),
-                        onDismissRequest = { showFilterDialog = false },
-                        onApplyFilters = { newStates ->
-                            viewModel.updateMultipleFilterStates(newStates)
-                        },
-                        onResetFilters = {
-                            viewModel.resetAllFilters()
-                        }
-                    )
-                }
+                DialogTaskItemFiltering(
+                    initialFilterStates = viewModel.filterStates.toMap(),
+                    onDismissRequest = { showFilterDialog = false },
+                    onApplyFilters = { newStates ->
+                        viewModel.updateMultipleFilterStates(newStates)
+                    },
+                    onResetFilters = {
+                        viewModel.resetAllFilters()
+                    }
+                )
             }
 
             if (todoViewModel.showAddListDialog || todoViewModel.showRenameListDialog) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .hazeEffect(screenHazeState)
-                ) {
-                    DialogCreateRenameList(
-                        showDialog = true,
-                        onDismiss = {
-                            todoViewModel.closeAddListDialog()
-                            todoViewModel.closeRenameListDialog()
-                        },
-                        onSave = { newName ->
-                            if (todoViewModel.showAddListDialog) {
-                                todoViewModel.onConfirmAddNewList(newName)
-                            } else if (todoViewModel.showRenameListDialog) {
-                                todoViewModel.onConfirmRenameList(newName)
-                            }
-                        },
-                        initialName = when {
-                            todoViewModel.showRenameListDialog -> todoViewModel.itemToRenameCurrentName
-                            todoViewModel.showAddListDialog -> ""
-                            else -> ""
-                        },
-                        title = when {
-                            todoViewModel.showAddListDialog -> stringResource(R.string.add_new_list_dialog_title)
-                            todoViewModel.showRenameListDialog -> stringResource(R.string.rename_list_dialog_title)
-                            else -> ""
-                        },
-                        confirmButtonText = stringResource(R.string.save)
-                    )
-                }
+                DialogCreateRenameList(
+                    showDialog = true,
+                    onDismiss = {
+                        todoViewModel.closeAddListDialog()
+                        todoViewModel.closeRenameListDialog()
+                    },
+                    onSave = { newName ->
+                        if (todoViewModel.showAddListDialog) {
+                            todoViewModel.onConfirmAddNewList(newName)
+                        } else if (todoViewModel.showRenameListDialog) {
+                            todoViewModel.onConfirmRenameList(newName)
+                        }
+                    },
+                    initialName = when {
+                        todoViewModel.showRenameListDialog -> todoViewModel.itemToRenameCurrentName
+                        todoViewModel.showAddListDialog -> ""
+                        else -> ""
+                    },
+                    title = when {
+                        todoViewModel.showAddListDialog -> stringResource(R.string.add_new_list_dialog_title)
+                        todoViewModel.showRenameListDialog -> stringResource(R.string.rename_list_dialog_title)
+                        else -> ""
+                    },
+                    confirmButtonText = stringResource(R.string.save)
+                )
             }
 
             if (todoViewModel.showConfirmDeleteDialog) {
@@ -1156,18 +1197,35 @@ fun CompactTodo(
                     R.plurals.confirm_delete_lists_message,
                     count = selectedCount
                 )
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .hazeEffect(screenHazeState)
-                ) {
-                    DialogDeleteListConfirm(
-                        showDialog = true,
-                        message = deleteMessage,
-                        onDismiss = { todoViewModel.closeConfirmDeleteDialog() },
-                        onConfirm = { todoViewModel.onConfirmDeleteSelected() }
-                    )
-                }
+                DialogDeleteListConfirm(
+                    showDialog = true,
+                    message = deleteMessage,
+                    onDismiss = { todoViewModel.closeConfirmDeleteDialog() },
+                    onConfirm = { todoViewModel.onConfirmDeleteSelected() }
+                )
+            }
+
+            if (showUnsavedChangesDialog) {
+                XenonDialog(
+                    onDismissRequest = { showUnsavedChangesDialog = false },
+                    properties = DialogProperties(usePlatformDefaultWidth = true),
+                    title = stringResource(R.string.unsaved_changes),
+                    confirmButtonText = stringResource(R.string.proceed),
+                    onConfirmButtonClick = {
+                        showUnsavedChangesDialog = false
+                        dismissAction()
+                    },
+                    containerColor = colorScheme.errorContainer,
+                    dismissIconButtonContainerColor = colorScheme.error.copy(alpha = 0.15f),
+                    dismissIconButtonContentColor = colorScheme.onErrorContainer.copy(
+                        alpha = 0.8f
+                    ),
+                    confirmContainerColor = colorScheme.error,
+                    confirmContentColor = colorScheme.onError,
+                    content = {
+                        Text(stringResource(R.string.warning_datalost))
+                    },
+                )
             }
         }
     }

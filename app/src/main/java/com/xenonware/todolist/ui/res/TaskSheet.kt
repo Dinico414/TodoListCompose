@@ -130,6 +130,13 @@ fun TaskSheet(
     backProgress: Float = 0f,
     onTimeChange: (Int?, Int?) -> Unit = { _, _ -> },
     isLargeScreenLayout: Boolean = false,
+    /**
+     * True when a pinned navigation drawer owns the left edge of the window.
+     *
+     * The sheet then already starts to the right of that column, so re-applying the start window
+     * inset pushes it further in and leaves a gap that no longer matches the content beneath it.
+     */
+    isDrawerPinned: Boolean = false,
 ) {
     val hazeState = remember { HazeState() }
     val context = LocalContext.current
@@ -183,11 +190,15 @@ fun TaskSheet(
     val topPadding = 4.dp + safeDrawingPaddingTop - safeDrawingPaddingTop * backProgress
     val animatedTopPadding = if (topPadding < 16.dp) 16.dp else topPadding
 
+    // The drawer is what actually takes the left edge, not the screen size. A large screen with the
+    // drawer unpinned has nothing there, so it still needs the start inset; a pinned drawer owns it
+    // and the sheet must start flush with the content instead.
     val safeDrawingPaddingStart =
-        if (isLargeScreenLayout) {
+        if (isDrawerPinned) {
             0.dp
         } else {
-            WindowInsets.safeDrawing.only(WindowInsetsSides.Start).asPaddingValues().calculateStartPadding(layoutDirection)
+            WindowInsets.safeDrawing.only(WindowInsetsSides.Start).asPaddingValues()
+                .calculateStartPadding(layoutDirection)
         }
     val safeDrawingPaddingEnd =
         WindowInsets.safeDrawing.only(WindowInsetsSides.End).asPaddingValues()

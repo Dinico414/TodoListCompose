@@ -3,6 +3,9 @@ package com.xenonware.todolist.ui.layouts.settings
 import android.annotation.SuppressLint
 import android.os.Build
 import android.text.format.DateFormat
+import androidx.compose.animation.core.EaseOut
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
@@ -184,152 +187,123 @@ fun DefaultSettings(
                 }
             })
 
-        if (showThemeDialog) {
+        val isAnyDialogOpen = showThemeDialog || showCoverSelectionDialog || showClearDataDialog ||
+                showResetSettingsDialog || showLanguageDialog || showVersionDialog || showSignOutDialog || showDateTimeFormatDialog
+
+        val dialogHazeProgress by animateFloatAsState(
+            targetValue = if (isAnyDialogOpen) 1f else 0f,
+            animationSpec = tween(durationMillis = 300, easing = EaseOut),
+            label = "dialogHazeProgress"
+        )
+
+        if (dialogHazeProgress > 0f) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .hazeEffect(hazeState)
-            ) {
-                DialogThemeSelection(
-                    themeOptions = themeOptions,
-                    currentThemeIndex = dialogSelectedThemeIndex,
-                    onThemeSelected = { index -> viewModel.onThemeOptionSelectedInDialog(index) },
-                    onDismiss = { viewModel.dismissThemeDialog() },
-                    onConfirm = { viewModel.applySelectedTheme() },
-                    dialogTitle = stringResource(id = R.string.theme),
-                    confirmText = stringResource(id = R.string.ok)
-                )
-            }
+                    .hazeEffect(hazeState) {
+                        alpha = dialogHazeProgress
+                    }
+            )
+        }
+
+        if (showThemeDialog) {
+            DialogThemeSelection(
+                themeOptions = themeOptions,
+                currentThemeIndex = dialogSelectedThemeIndex,
+                onThemeSelected = { index -> viewModel.onThemeOptionSelectedInDialog(index) },
+                onDismiss = { viewModel.dismissThemeDialog() },
+                onConfirm = { viewModel.applySelectedTheme() },
+                dialogTitle = stringResource(id = R.string.theme),
+                confirmText = stringResource(id = R.string.ok)
+            )
         }
         if (showCoverSelectionDialog) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .hazeEffect(hazeState)
-            ) {
-                DialogCoverDisplaySelection(
-                    onConfirm = {
-                        viewModel.saveCoverDisplayMetrics(
-                            containerSize
-                        )
-                    },
-                    onDismiss = { viewModel.dismissCoverThemeDialog() },
-                    dialogTitle = stringResource(id = R.string.cover_screen_dialog_title),
-                    confirmText = stringResource(id = R.string.yes),
-                    action2Text = stringResource(id = R.string.no),
-                    descriptionText = stringResource(id = R.string.cover_dialog_description)
-                )
-            }
+            DialogCoverDisplaySelection(
+                onConfirm = {
+                    viewModel.saveCoverDisplayMetrics(
+                        containerSize
+                    )
+                },
+                onDismiss = { viewModel.dismissCoverThemeDialog() },
+                dialogTitle = stringResource(id = R.string.cover_screen_dialog_title),
+                confirmText = stringResource(id = R.string.yes),
+                action2Text = stringResource(id = R.string.no),
+                descriptionText = stringResource(id = R.string.cover_dialog_description)
+            )
         }
         if (showClearDataDialog) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .hazeEffect(hazeState)
-            ) {
-                DialogClearDataConfirmation(
-                    onConfirm = { viewModel.confirmClearData() },
-                    onDismiss = { viewModel.dismissClearDataDialog() },
-                    dialogTitle = stringResource(id = R.string.clear_data_dialog_title),
-                    confirmText = stringResource(id = R.string.confirm),
-                    descriptionText = stringResource(id = R.string.clear_data_dialog_description)
-                )
-            }
+            DialogClearDataConfirmation(
+                onConfirm = { viewModel.confirmClearData() },
+                onDismiss = { viewModel.dismissClearDataDialog() },
+                dialogTitle = stringResource(id = R.string.clear_data_dialog_title),
+                confirmText = stringResource(id = R.string.confirm),
+                descriptionText = stringResource(id = R.string.clear_data_dialog_description)
+            )
         }
         if (showResetSettingsDialog) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .hazeEffect(hazeState)
-            ) {
-                DialogResetSettingsConfirmation(
-                    onConfirm = { viewModel.confirmResetSettings() },
-                    onDismiss = { viewModel.dismissResetSettingsDialog() },
-                    dialogTitle = stringResource(id = R.string.reset_settings_dialog_title),
-                    confirmText = stringResource(id = R.string.confirm),
-                    descriptionText = stringResource(id = R.string.reset_settings_dialog_description)
-                )
-            }
+            DialogResetSettingsConfirmation(
+                onConfirm = { viewModel.confirmResetSettings() },
+                onDismiss = { viewModel.dismissResetSettingsDialog() },
+                dialogTitle = stringResource(id = R.string.reset_settings_dialog_title),
+                confirmText = stringResource(id = R.string.confirm),
+                descriptionText = stringResource(id = R.string.reset_settings_dialog_description)
+            )
         }
         if (showLanguageDialog && Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .hazeEffect(hazeState)
-            ) {
-                DialogLanguageSelection(
-                    availableLanguages = availableLanguages,
-                    currentLanguageTag = selectedLanguageTagInDialog,
-                    onLanguageSelected = { tag -> viewModel.onLanguageSelectedInDialog(tag) },
-                    onDismiss = { viewModel.dismissLanguageDialog() },
-                    onConfirm = { viewModel.applySelectedLanguage() },
-                    dialogTitle = stringResource(id = R.string.language),
-                    confirmText = stringResource(id = R.string.ok)
-                )
-            }
+            DialogLanguageSelection(
+                availableLanguages = availableLanguages,
+                currentLanguageTag = selectedLanguageTagInDialog,
+                onLanguageSelected = { tag -> viewModel.onLanguageSelectedInDialog(tag) },
+                onDismiss = { viewModel.dismissLanguageDialog() },
+                onConfirm = { viewModel.applySelectedLanguage() },
+                dialogTitle = stringResource(id = R.string.language),
+                confirmText = stringResource(id = R.string.ok)
+            )
         }
         if (showVersionDialog) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .hazeEffect(hazeState)
-            ) {
-                DialogVersionNumber(
-                    onDismiss = { viewModel.dismissVersionDialog() },
-                    dialogTitle = stringResource(id = R.string.version),
-                    confirmText = stringResource(id = R.string.more_infos),
-                    appString = stringResource(id = R.string.app_version),
-                    appVersion = appVersion,
-                    xenonUiString = stringResource(id = R.string.xenon_ui_version),
-                    xenonUIVersion = xenonUIVersion,
-                    xenonCommonsString = stringResource(id = R.string.xenon_commons_version),
-                    xenonCommonsVersion = xenonCommonsVersion
-                )
-            }
+            DialogVersionNumber(
+                onDismiss = { viewModel.dismissVersionDialog() },
+                dialogTitle = stringResource(id = R.string.version),
+                confirmText = stringResource(id = R.string.more_infos),
+                appString = stringResource(id = R.string.app_version),
+                appVersion = appVersion,
+                xenonUiString = stringResource(id = R.string.xenon_ui_version),
+                xenonUIVersion = xenonUIVersion,
+                xenonCommonsString = stringResource(id = R.string.xenon_commons_version),
+                xenonCommonsVersion = xenonCommonsVersion
+            )
         }
         if (showSignOutDialog) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .hazeEffect(hazeState)
-            ) {
-                DialogSignOut(
-                    onConfirm = onConfirmSignOut,
-                    onDismiss = { viewModel.dismissSignOutDialog() },
-                    dialogTitle = stringResource(id = R.string.sign_out),
-                    confirmText = stringResource(id = R.string.confirm),
-                    descriptionText = stringResource(id = R.string.sign_out_description)
-                )
-            }
+            DialogSignOut(
+                onConfirm = onConfirmSignOut,
+                onDismiss = { viewModel.dismissSignOutDialog() },
+                dialogTitle = stringResource(id = R.string.sign_out),
+                confirmText = stringResource(id = R.string.confirm),
+                descriptionText = stringResource(id = R.string.sign_out_description)
+            )
         }
 
         if (showDateTimeFormatDialog) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .hazeEffect(hazeState)
-            ) {
-                DialogDateTimeFormatSelection(
-                    availableDateFormats = availableDateFormats,
-                    currentDateFormatPattern = viewModel.sharedPreferenceManager.dateFormat,
-                    currentTimeFormatPattern = viewModel.sharedPreferenceManager.timeFormat,
-                    onDateFormatSelected = { pattern ->
-                        viewModel.onDateFormatSelectedInDialog(
-                            pattern
-                        )
-                    },
-                    onTimeFormatSelected = { pattern ->
-                        viewModel.onTimeFormatSelectedInDialog(
-                            pattern
-                        )
-                    },
-                    onDismiss = { viewModel.dismissDateTimeFormatDialog() },
-                    onConfirm = { viewModel.applySelectedDateTimeFormats() },
-                    systemTimePattern = systemTimePattern,
-                    twentyFourHourTimePattern = twentyFourHourTimePattern,
-                    twelveHourTimePattern = twelveHourTimePattern
-                )
-            }
+            DialogDateTimeFormatSelection(
+                availableDateFormats = availableDateFormats,
+                currentDateFormatPattern = viewModel.sharedPreferenceManager.dateFormat,
+                currentTimeFormatPattern = viewModel.sharedPreferenceManager.timeFormat,
+                onDateFormatSelected = { pattern ->
+                    viewModel.onDateFormatSelectedInDialog(
+                        pattern
+                    )
+                },
+                onTimeFormatSelected = { pattern ->
+                    viewModel.onTimeFormatSelectedInDialog(
+                        pattern
+                    )
+                },
+                onDismiss = { viewModel.dismissDateTimeFormatDialog() },
+                onConfirm = { viewModel.applySelectedDateTimeFormats() },
+                systemTimePattern = systemTimePattern,
+                twentyFourHourTimePattern = twentyFourHourTimePattern,
+                twelveHourTimePattern = twelveHourTimePattern
+            )
         }
     }
 }

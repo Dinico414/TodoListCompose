@@ -9,6 +9,7 @@ import android.text.format.DateFormat
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.EaseOut
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -38,6 +39,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.FilterAlt
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.Save
@@ -82,6 +84,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -111,7 +114,6 @@ import com.xenonware.todolist.R
 import com.xenonware.todolist.data.SharedPreferenceManager
 import com.xenonware.todolist.presentation.sign_in.GoogleAuthUiClient
 import com.xenonware.todolist.presentation.sign_in.SignInViewModel
-import androidx.compose.ui.res.pluralStringResource
 import com.xenonware.todolist.ui.res.DialogCreateRenameList
 import com.xenonware.todolist.ui.res.DialogDeleteListConfirm
 import com.xenonware.todolist.ui.res.DialogTaskItemFiltering
@@ -348,65 +350,37 @@ fun CoverTodo(
                 todoViewModel.showAddListDialog || todoViewModel.showRenameListDialog || todoViewModel.showConfirmDeleteDialog ||
                 showUnsavedChangesDialog
 
+        val dialogHazeProgress by animateFloatAsState(
+            targetValue = if (isAnyDialogOpen) 1f else 0f,
+            animationSpec = tween(durationMillis = 300, easing = EaseOut),
+            label = "dialogHazeProgress"
+        )
+
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .then(
-                    if (isAnyDialogOpen) Modifier.hazeSource(screenHazeState)
+                    if (isAnyDialogOpen || dialogHazeProgress > 0f) Modifier.hazeSource(screenHazeState)
                     else Modifier
                 )
         ) {
             ModalNavigationDrawer(
-        drawerContent = {
-            TodoListContent(
-                viewModel = todoViewModel,
-                layoutType = LayoutType.COVER,
-                signInViewModel = signInViewModel,
-                googleAuthUiClient = googleAuthUiClient,
-                onDrawerItemClicked = { _ ->
-                    scope.launch { drawerState.close() }
-                }
-            )
-        }, drawerState = drawerState
-    ) {
-        if (showUnsavedChangesDialog) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .hazeEffect(screenHazeState)
-            ) {
-                XenonDialog(
-                    onDismissRequest = { showUnsavedChangesDialog = false },
-                    properties = DialogProperties(usePlatformDefaultWidth = true),
-                    title = stringResource(R.string.unsaved_changes),
-                    confirmButtonText = stringResource(R.string.proceed),
-                    onConfirmButtonClick = {
-                        showUnsavedChangesDialog = false
-                        dismissAction()
-                    },
-                    containerColor = colorScheme.errorContainer,
-                    dismissIconButtonContainerColor = colorScheme.error.copy(alpha = 0.15f),
-                    dismissIconButtonContentColor = colorScheme.onErrorContainer.copy(
-                        alpha = 0.8f
-                    ),
-                    confirmContainerColor = colorScheme.error,
-                    confirmContentColor = colorScheme.onError,
-                    content = {
-                        Text(stringResource(R.string.warning_datalost))
-                    },
-                )
-            }
-        }
-        Scaffold(
-            snackbarHost = {
-                SnackbarHost(hostState = snackbarHostState) { snackbarData ->
-                    XenonSnackbar(
-                        snackbarData = snackbarData,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                        maxLines = 2
+                drawerContent = {
+                    TodoListContent(
+                        viewModel = todoViewModel,
+                        layoutType = LayoutType.COVER,
+                        signInViewModel = signInViewModel,
+                        googleAuthUiClient = googleAuthUiClient,
+                        onDrawerItemClicked = { _ ->
+                            scope.launch { drawerState.close() }
+                        }
                     )
-                }
-            },
+                }, drawerState = drawerState
+            ) {
+        // The Scaffold keeps the bottom bar, but no longer hosts the snackbar: that is handed to
+        // ActivityScreen below so it renders inside the content pane \u2014 centred, capped in width,
+        // and lifted clear of the floating toolbar. A window-level host spanned the whole window.
+        Scaffold(
             bottomBar = {
                 FloatingToolbarContent(
                     hazeState = hazeState,
@@ -631,6 +605,15 @@ fun CoverTodo(
                     .onSizeChanged { },
                 titleText = stringResource(id = R.string.app_name),
 
+                snackbarHost = {
+                    SnackbarHost(hostState = snackbarHostState) { snackbarData ->
+                        XenonSnackbar(
+                            snackbarData = snackbarData,
+                            maxLines = 2
+                        )
+                    }
+                },
+
                 expandable = false,
                 screenBackgroundColor = coverScreenBackgroundColor,
                 contentBackgroundColor = coverScreenBackgroundColor,
@@ -690,19 +673,27 @@ fun CoverTodo(
                                         .padding(scaffoldPadding)
                                         .fillMaxWidth(), contentAlignment = Alignment.Center
                                 ) {
-                                    Row(
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        verticalAlignment = Alignment.CenterVertically
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally
                                     ) {
+                                        // A single large check mark above the text. No trophy:
+                                        // this is the "everything done" state, so the check is
+                                        // the whole message.
+                                        Icon(
+                                            imageVector = Icons.Rounded.Check,
+                                            contentDescription = null,
+                                            tint = colorScheme.onSurface,
+                                            modifier = Modifier.size(80.dp)
+                                        )
+
+                                        Spacer(Modifier.height(8.dp))
+
                                         Text(
                                             text = stringResource(R.string.all_done),
                                             fontFamily = QuicksandTitleVariable,
-                                            style = typography.titleLarge,
-                                        )
-
-                                        Icon(
-                                            painter = painterResource(R.drawable.trophy_24px),
-                                            contentDescription = null
+                                            style = typography.titleLarge.copy(
+                                                fontSize = typography.titleLarge.fontSize * 1.1f
+                                            ),
                                         )
                                     }
                                 }
@@ -925,74 +916,66 @@ fun CoverTodo(
     }
 }
 
-        if (showSortDialog) {
+        if (dialogHazeProgress > 0f) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .hazeEffect(screenHazeState)
-            ) {
-                DialogTaskItemSorting(
-                    currentSortOption = viewModel.currentSortOption,
-                    currentSortOrder = viewModel.currentSortOrder,
-                    onDismissRequest = { showSortDialog = false },
-                    onApplySort = { newOption, newOrder ->
-                        viewModel.setSortCriteria(newOption, newOrder)
+                    .hazeEffect(screenHazeState) {
+                        alpha = dialogHazeProgress
                     }
-                )
-            }
+            )
+        }
+
+        if (showSortDialog) {
+            DialogTaskItemSorting(
+                currentSortOption = viewModel.currentSortOption,
+                currentSortOrder = viewModel.currentSortOrder,
+                onDismissRequest = { showSortDialog = false },
+                onApplySort = { newOption, newOrder ->
+                    viewModel.setSortCriteria(newOption, newOrder)
+                }
+            )
         }
 
         if (showFilterDialog) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .hazeEffect(screenHazeState)
-            ) {
-                DialogTaskItemFiltering(
-                    initialFilterStates = viewModel.filterStates.toMap(),
-                    onDismissRequest = { showFilterDialog = false },
-                    onApplyFilters = { newStates ->
-                        viewModel.updateMultipleFilterStates(newStates)
-                    },
-                    onResetFilters = {
-                        viewModel.resetAllFilters()
-                    }
-                )
-            }
+            DialogTaskItemFiltering(
+                initialFilterStates = viewModel.filterStates.toMap(),
+                onDismissRequest = { showFilterDialog = false },
+                onApplyFilters = { newStates ->
+                    viewModel.updateMultipleFilterStates(newStates)
+                },
+                onResetFilters = {
+                    viewModel.resetAllFilters()
+                }
+            )
         }
 
         if (todoViewModel.showAddListDialog || todoViewModel.showRenameListDialog) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .hazeEffect(screenHazeState)
-            ) {
-                DialogCreateRenameList(
-                    showDialog = true,
-                    onDismiss = {
-                        todoViewModel.closeAddListDialog()
-                        todoViewModel.closeRenameListDialog()
-                    },
-                    onSave = { newName ->
-                        if (todoViewModel.showAddListDialog) {
-                            todoViewModel.onConfirmAddNewList(newName)
-                        } else if (todoViewModel.showRenameListDialog) {
-                            todoViewModel.onConfirmRenameList(newName)
-                        }
-                    },
-                    initialName = when {
-                        todoViewModel.showRenameListDialog -> todoViewModel.itemToRenameCurrentName
-                        todoViewModel.showAddListDialog -> ""
-                        else -> ""
-                    },
-                    title = when {
-                        todoViewModel.showAddListDialog -> stringResource(R.string.add_new_list_dialog_title)
-                        todoViewModel.showRenameListDialog -> stringResource(R.string.rename_list_dialog_title)
-                        else -> ""
-                    },
-                    confirmButtonText = stringResource(R.string.save)
-                )
-            }
+            DialogCreateRenameList(
+                showDialog = true,
+                onDismiss = {
+                    todoViewModel.closeAddListDialog()
+                    todoViewModel.closeRenameListDialog()
+                },
+                onSave = { newName ->
+                    if (todoViewModel.showAddListDialog) {
+                        todoViewModel.onConfirmAddNewList(newName)
+                    } else if (todoViewModel.showRenameListDialog) {
+                        todoViewModel.onConfirmRenameList(newName)
+                    }
+                },
+                initialName = when {
+                    todoViewModel.showRenameListDialog -> todoViewModel.itemToRenameCurrentName
+                    todoViewModel.showAddListDialog -> ""
+                    else -> ""
+                },
+                title = when {
+                    todoViewModel.showAddListDialog -> stringResource(R.string.add_new_list_dialog_title)
+                    todoViewModel.showRenameListDialog -> stringResource(R.string.rename_list_dialog_title)
+                    else -> ""
+                },
+                confirmButtonText = stringResource(R.string.save)
+            )
         }
 
         if (todoViewModel.showConfirmDeleteDialog) {
@@ -1001,18 +984,35 @@ fun CoverTodo(
                 R.plurals.confirm_delete_lists_message,
                 count = selectedCount
             )
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .hazeEffect(screenHazeState)
-            ) {
-                DialogDeleteListConfirm(
-                    showDialog = true,
-                    message = deleteMessage,
-                    onDismiss = { todoViewModel.closeConfirmDeleteDialog() },
-                    onConfirm = { todoViewModel.onConfirmDeleteSelected() }
-                )
-            }
+            DialogDeleteListConfirm(
+                showDialog = true,
+                message = deleteMessage,
+                onDismiss = { todoViewModel.closeConfirmDeleteDialog() },
+                onConfirm = { todoViewModel.onConfirmDeleteSelected() }
+            )
+        }
+
+        if (showUnsavedChangesDialog) {
+            XenonDialog(
+                onDismissRequest = { showUnsavedChangesDialog = false },
+                properties = DialogProperties(usePlatformDefaultWidth = true),
+                title = stringResource(R.string.unsaved_changes),
+                confirmButtonText = stringResource(R.string.proceed),
+                onConfirmButtonClick = {
+                    showUnsavedChangesDialog = false
+                    dismissAction()
+                },
+                containerColor = colorScheme.errorContainer,
+                dismissIconButtonContainerColor = colorScheme.error.copy(alpha = 0.15f),
+                dismissIconButtonContentColor = colorScheme.onErrorContainer.copy(
+                    alpha = 0.8f
+                ),
+                confirmContainerColor = colorScheme.error,
+                confirmContentColor = colorScheme.onError,
+                content = {
+                    Text(stringResource(R.string.warning_datalost))
+                },
+            )
         }
     }
 }

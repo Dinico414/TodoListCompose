@@ -93,7 +93,7 @@ class SharedPreferenceManager(context: Context) {
         set(value) = sharedPreferences.edit { putBoolean(developerModeKey, value) }
 
     var spannedUiEnabled: Boolean
-        get() = sharedPreferences.getBoolean(spannedUiEnabledKey, false)
+        get() = sharedPreferences.getBoolean(spannedUiEnabledKey, true)
         set(value) = sharedPreferences.edit { putBoolean(spannedUiEnabledKey, value) }
 
     var taskItems: List<TaskItem>

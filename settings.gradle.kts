@@ -22,4 +22,12 @@ dependencyResolutionManagement {
 
 rootProject.name = "ToDo-List"
 include(":app")
+
+// Compile against the Xenon-Commons source checkout
+includeBuild("D:/Dokumente/GitHub/Xenon-Commons") {
+    dependencySubstitution {
+        substitute(module("com.github.Dinico414:Xenon-Commons"))
+            .using(project(":app:mylibrary"))
+    }
+}
  

@@ -30,6 +30,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.xenon.mylibrary.DrawerMode
 import com.xenon.mylibrary.res.XenonDrawer
 import com.xenon.mylibrary.theme.QuicksandTitleVariable
 import com.xenon.mylibrary.values.ExtraLargePadding
@@ -55,6 +56,7 @@ fun TodoListContent(
     signInViewModel: SignInViewModel,
     googleAuthUiClient: GoogleAuthUiClient,
     isSpannedUiEnabled: Boolean = false,
+    mode: DrawerMode = DrawerMode.Overlay,
 ) {
     val drawerItems = viewModel.drawerItems
     val currentSelectedItemId = viewModel.selectedDrawerItemId.value
@@ -71,7 +73,7 @@ fun TodoListContent(
         stringResource(R.string.add_new_list)
     }
 
-    val isLargeScreen = layoutType == LayoutType.MEDIUM || layoutType == LayoutType.EXPANDED
+    val isLargeScreen = mode == DrawerMode.Pinned
     val useFloatingDrawer = !isLargeScreen
 
     XenonDrawer(

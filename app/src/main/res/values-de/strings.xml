@@ -163,7 +163,7 @@
 
     <string name="spanned_ui">Geteiltes Layout</string>
     <string name="spanned_ui_description">Platziere die Navigation auf dem linken Bildschirm und den Inhalt auf dem rechten</string>
-    <string name="all_done">Alles Erledigt.</string>
+    <string name="all_done">Alles Erledigt</string>
 
     <!-- Shared with Notes -->
     <string name="no_notes_message">Noch nichts notiert.</string>

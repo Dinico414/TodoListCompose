@@ -163,7 +163,7 @@
 
     <string name="spanned_ui">Split Layout</string>
     <string name="spanned_ui_description">Place navigation on the left screen and content on the right one</string>
-    <string name="all_done">All Done.</string>
+    <string name="all_done">All Done</string>
 
     <!-- Shared with Notes -->
     <string name="no_notes_message">Nothing noted yet.</string>
