@@ -12,10 +12,11 @@ import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.lifecycle.ViewModelProvider
 import com.xenonware.todolist.data.SharedPreferenceManager
-import com.xenonware.todolist.ui.layouts.DevSettingsLayout
+import com.xenonware.todolist.ui.layouts.dev_settings.DevSettings
 import com.xenonware.todolist.ui.theme.ScreenEnvironment
 import com.xenonware.todolist.viewmodel.DevSettingsViewModel
 import com.xenonware.todolist.viewmodel.SettingsViewModel
@@ -48,18 +49,19 @@ class DevSettingsActivity : ComponentActivity() {
             val blackedOutEnabled by mainSettingsViewModel.blackedOutModeEnabled.collectAsState()
             val coverThemeEnabled by mainSettingsViewModel.enableCoverTheme.collectAsState()
             val containerSize = LocalWindowInfo.current.containerSize
-            val applyCoverTheme = mainSettingsViewModel.applyCoverTheme(containerSize)
-
+            val applyCoverTheme = remember(containerSize, coverThemeEnabled) {
+                mainSettingsViewModel.applyCoverTheme(containerSize)
+            }
 
             ScreenEnvironment(
                 persistedAppThemeIndex, applyCoverTheme, blackedOutEnabled
             ) { layoutType, isLandscape ->
-                DevSettingsLayout(
-                    settingsViewModel = mainSettingsViewModel,
+                DevSettings(
                     onNavigateBack = { finish() },
                     viewModel = devSettingsViewModel,
-                    isLandscape = isLandscape,
+                    settingsViewModel = mainSettingsViewModel,
                     layoutType = layoutType,
+                    isLandscape = isLandscape,
                     appSize = containerSize
                 )
             }

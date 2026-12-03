@@ -4,7 +4,7 @@ agp = "9.5.3"
 animationGraphics = "1.13.0"
 coilCompose = "2.7.0"
 firebaseAuthKtx = "23.2.1"
-hazeMaterials = "1.7.3"
+haze = "2.1.0"
 kotlin = "2.4.21"
 coreKtx = "1.19.1"
 junit = "4.13.2"
@@ -31,7 +31,7 @@ googleid = "1.2.1"
 firebaseFirestore = "27.2.0"
 
 
-xenonCommons = "3.2.0-beta2"
+xenonCommons = "4.0.0-beta2"
 #noinspection UnusedVersionCatalogEntry
 xenonUi = "4.0"
 
@@ -45,8 +45,9 @@ androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = 
 androidx-lifecycle-viewmodel-compose = { module = "androidx.lifecycle:lifecycle-viewmodel-compose", version.ref = "lifecycleRuntimeKtx" }
 coil-compose = { module = "io.coil-kt:coil-compose", version.ref = "coilCompose" }
 firebase-auth-ktx = { module = "com.google.firebase:firebase-auth-ktx", version.ref = "firebaseAuthKtx" }
-haze = { module = "dev.chrisbanes.haze:haze", version.ref = "hazeMaterials" }
-haze-materials = { module = "dev.chrisbanes.haze:haze-materials", version.ref = "hazeMaterials" }
+haze = { module = "dev.chrisbanes.haze:haze", version.ref = "haze" }
+haze-blur = { module = "dev.chrisbanes.haze:haze-blur", version.ref = "haze" }
+haze-blur-materials = { module = "dev.chrisbanes.haze:haze-blur-materials", version.ref = "haze" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 androidx-appcompat = { group = "androidx.appcompat", name = "appcompat", version.ref = "appcompat" }
 androidx-junit = { group = "androidx.test.ext", name = "junit", version.ref = "junitVersion" }

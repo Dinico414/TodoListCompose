@@ -3,7 +3,11 @@ package com.xenonware.todolist.ui.layouts.dev_settings
 import android.annotation.SuppressLint
 import android.content.Intent
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -19,10 +23,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.viewmodel.compose.viewModel
 import com.xenon.mylibrary.ActivityScreen
 import com.xenon.mylibrary.theme.DeviceConfigProvider
 import com.xenon.mylibrary.theme.LocalDeviceConfig
+import com.xenon.mylibrary.theme.coverValue
+import com.xenon.mylibrary.values.LargestPadding
 import com.xenon.mylibrary.values.MediumPadding
 import com.xenon.mylibrary.values.NoSpacing
 import com.xenonware.todolist.R
@@ -35,17 +40,17 @@ import dev.chrisbanes.haze.rememberHazeState
 
 @SuppressLint("ConfigurationScreenWidthHeight")
 @Composable
-fun DevDefaultSettings(
+fun DevSettings(
     onNavigateBack: () -> Unit,
     viewModel: DevSettingsViewModel,
-    settingsViewModel: SettingsViewModel = viewModel(),
-    layoutType: LayoutType,
-    isLandscape: Boolean,
+    settingsViewModel: SettingsViewModel,
+    layoutType: LayoutType = LayoutType.SMALL,
+    isLandscape: Boolean = false,
     appSize: IntSize,
 ) {
     DeviceConfigProvider(appSize = appSize) {
-        val hazeState = rememberHazeState()
         val context = LocalContext.current
+        val hazeState = rememberHazeState()
 
         val configuration = LocalConfiguration.current
         val isCompact =
@@ -59,6 +64,10 @@ fun DevDefaultSettings(
             LayoutType.MEDIUM -> true
             LayoutType.EXPANDED -> true
         }
+
+        val contentHorizontalPadding = coverValue(LargestPadding, NoSpacing)
+        val contentTopPadding = coverValue(LargestPadding, MediumPadding)
+        val contentBottomPadding = coverValue(LargestPadding, MediumPadding)
 
         ActivityScreen(
             titleText = stringResource(id = R.string.developer_options_title),
@@ -96,11 +105,20 @@ fun DevDefaultSettings(
                     modifier = Modifier
                         .fillMaxSize()
                         .verticalScroll(rememberScrollState())
+                        .padding(
+                            start = contentHorizontalPadding,
+                            end = contentHorizontalPadding,
+                            top = contentTopPadding,
+                            bottom = WindowInsets.safeDrawing.asPaddingValues()
+                                .calculateBottomPadding() + contentBottomPadding
+                        )
                 ) {
                     DevSettingsItems(
-                        viewModel = viewModel, settingsViewModel = settingsViewModel
+                        settingsViewModel = settingsViewModel,
+                        viewModel = viewModel
                     )
                 }
-            })
+            }
+        )
     }
 }

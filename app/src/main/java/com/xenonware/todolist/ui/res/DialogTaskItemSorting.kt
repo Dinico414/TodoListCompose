@@ -24,10 +24,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.intl.Locale
 import androidx.compose.ui.text.toLowerCase
 import androidx.compose.ui.window.DialogProperties
 import com.xenon.mylibrary.res.XenonDialog
@@ -41,8 +41,9 @@ import com.xenonware.todolist.viewmodel.SortOption
 import com.xenonware.todolist.viewmodel.SortOrder
 
 
+@Composable
 fun SortOption.toDisplayString(): String {
-    val lowercaseName = this.name.replace("_", " ").toLowerCase(Locale.current)
+    val lowercaseName = this.name.replace("_", " ").toLowerCase(LocalLocale.current)
     if (lowercaseName.isEmpty()) {
         return ""
     }

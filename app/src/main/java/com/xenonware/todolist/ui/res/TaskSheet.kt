@@ -92,12 +92,10 @@ import com.xenonware.todolist.viewmodel.classes.Priority
 import com.xenonware.todolist.viewmodel.classes.TaskStep
 import com.xenonware.todolist.viewmodel.classes.TodoItem
 import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.blur.materials.HazeMaterials
 import dev.chrisbanes.haze.hazeSource
-import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
-import dev.chrisbanes.haze.materials.HazeMaterials
 import java.util.Calendar
 
-@OptIn(ExperimentalHazeMaterialsApi::class)
 @SuppressLint("ConfigurationScreenWidthHeight")
 @Composable
 fun TaskSheet(
@@ -129,13 +127,6 @@ fun TaskSheet(
     onDateChange: (Long?) -> Unit = {},
     backProgress: Float = 0f,
     onTimeChange: (Int?, Int?) -> Unit = { _, _ -> },
-    isLargeScreenLayout: Boolean = false,
-    /**
-     * True when a pinned navigation drawer owns the left edge of the window.
-     *
-     * The sheet then already starts to the right of that column, so re-applying the start window
-     * inset pushes it further in and leaves a gap that no longer matches the content beneath it.
-     */
     isDrawerPinned: Boolean = false,
 ) {
     val hazeState = remember { HazeState() }

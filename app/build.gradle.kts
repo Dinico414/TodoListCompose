@@ -10,8 +10,6 @@ plugins {
 configure<ApplicationExtension> {
     namespace = "com.xenonware.todolist"
     compileSdk = 37
-    // Compose 1.13 (BOM 2026.11.01) requires compiling against 37.1+,
-    // so the minor version goes here rather than in compileSdk.
     compileSdkMinor = 2
 
     defaultConfig {
@@ -19,7 +17,7 @@ configure<ApplicationExtension> {
         minSdk = 29
         targetSdk = 37
         versionCode = 4
-        versionName = "2.2.0-beta1"
+        versionName = "2.2.0-beta2"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "XENON_COMMONS_VERSION", "\"${libs.versions.xenonCommons.get()}\"")
@@ -75,7 +73,8 @@ dependencies {
     implementation(libs.haze)
     implementation(libs.androidx.animation.graphics)
     implementation(libs.kotlinx.serialization.json)
-    implementation(libs.haze.materials)
+    implementation(libs.haze.blur)
+    implementation(libs.haze.blur.materials)
     implementation(libs.accompanist.systemuicontroller)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)

@@ -10,20 +10,17 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatDelegate
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalWindowInfo
-import androidx.compose.ui.unit.IntSize
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.lifecycleScope
 import com.xenonware.todolist.data.SharedPreferenceManager
 import com.xenonware.todolist.presentation.sign_in.GoogleAuthUiClient
 import com.xenonware.todolist.presentation.sign_in.SignInEvent
 import com.xenonware.todolist.presentation.sign_in.SignInViewModel
-import com.xenonware.todolist.ui.layouts.MainLayout
+import com.xenonware.todolist.ui.layouts.todo.Todo
 import com.xenonware.todolist.ui.theme.ScreenEnvironment
-import com.xenonware.todolist.viewmodel.LayoutType
 import com.xenonware.todolist.viewmodel.TaskViewModel
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -79,15 +76,15 @@ class MainActivity : ComponentActivity() {
                 coverTheme = applyCoverTheme,
                 blackedOutModeEnabled = lastAppliedBlackedOutMode
             ) { layoutType, isLandscape ->
-                XenonApp(
+                Todo(
                     viewModel = viewModel,
                     layoutType = layoutType,
                     isLandscape = isLandscape,
-                    appSize = currentContainerSize,
                     onOpenSettings = {
                         val intent = Intent(currentContext, SettingsActivity::class.java)
                         currentContext.startActivity(intent)
                     },
+                    appSize = currentContainerSize,
                 )
             }
         }
@@ -154,19 +151,3 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-@Composable
-fun XenonApp(
-    viewModel: TaskViewModel,
-    isLandscape: Boolean,
-    layoutType: LayoutType,
-    onOpenSettings: () -> Unit,
-    appSize: IntSize,
-) {
-    MainLayout(
-        viewModel = viewModel,
-        isLandscape = isLandscape,
-        layoutType = layoutType,
-        onOpenSettings = onOpenSettings,
-        appSize = appSize
-    )
-}

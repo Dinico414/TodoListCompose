@@ -25,7 +25,7 @@ import androidx.navigation.compose.rememberNavController
 import com.xenonware.todolist.data.SharedPreferenceManager
 import com.xenonware.todolist.presentation.sign_in.GoogleAuthUiClient
 import com.xenonware.todolist.presentation.sign_in.SignInViewModel
-import com.xenonware.todolist.ui.layouts.SettingsLayout
+import com.xenonware.todolist.ui.layouts.settings.Settings
 import com.xenonware.todolist.ui.theme.ScreenEnvironment
 import com.xenonware.todolist.viewmodel.SettingsViewModel
 import kotlinx.coroutines.launch
@@ -91,11 +91,9 @@ class SettingsActivity : ComponentActivity() {
                     startDestination = SettingsDestinations.MAIN_SETTINGS_ROUTE
                 ) {
                     composable(SettingsDestinations.MAIN_SETTINGS_ROUTE) {
-                        SettingsLayout(
+                        Settings(
                             onNavigateBack = { finish() },
                             viewModel = settingsViewModel,
-                            isLandscape = isLandscape,
-                            layoutType = layoutType,
                             onNavigateToDeveloperOptions = {
                                 val intent = Intent(context, DevSettingsActivity::class.java)
                                 context.startActivity(intent)
@@ -133,6 +131,8 @@ class SettingsActivity : ComponentActivity() {
                                     }
                                 }
                             },
+                            layoutType = layoutType,
+                            isLandscape = isLandscape,
                             appSize = containerSize
                         )
                     }

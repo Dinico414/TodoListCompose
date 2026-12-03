@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -24,7 +23,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
@@ -40,23 +39,27 @@ import com.xenon.mylibrary.res.DialogThemeSelection
 import com.xenon.mylibrary.res.DialogVersionNumber
 import com.xenon.mylibrary.res.ThemeSetting
 import com.xenon.mylibrary.theme.DeviceConfigProvider
-import com.xenon.mylibrary.values.MediumLargeCornerRadius
+import com.xenon.mylibrary.theme.LocalDeviceConfig
+import com.xenon.mylibrary.theme.coverValue
+import com.xenon.mylibrary.values.LargestPadding
 import com.xenon.mylibrary.values.MediumPadding
-import com.xenon.mylibrary.values.NoCornerRadius
 import com.xenon.mylibrary.values.NoSpacing
 import com.xenonware.todolist.BuildConfig
 import com.xenonware.todolist.R
 import com.xenonware.todolist.presentation.sign_in.GoogleAuthUiClient
 import com.xenonware.todolist.presentation.sign_in.SignInState
 import com.xenonware.todolist.ui.res.DialogDateTimeFormatSelection
+import com.xenonware.todolist.viewmodel.LayoutType
 import com.xenonware.todolist.viewmodel.SettingsViewModel
 import com.xenonware.todolist.viewmodel.classes.SettingsItems
-import dev.chrisbanes.haze.hazeEffect
+import dev.chrisbanes.haze.HazeInput
+import dev.chrisbanes.haze.blur.HazeBlurStyle
+import dev.chrisbanes.haze.blur.hazeBlur
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 
 @Composable
-fun CoverSettings(
+fun Settings(
     onNavigateBack: () -> Unit,
     viewModel: SettingsViewModel,
     onNavigateToDeveloperOptions: () -> Unit,
@@ -66,6 +69,8 @@ fun CoverSettings(
     onSignOutClick: () -> Unit,
     onConfirmSignOut: () -> Unit,
     appSize: IntSize,
+    layoutType: LayoutType = LayoutType.SMALL,
+    isLandscape: Boolean = false,
 ) {
     DeviceConfigProvider(appSize = appSize) {
         val context = LocalContext.current
@@ -119,14 +124,27 @@ fun CoverSettings(
     }
 
 
+    val configuration = LocalConfiguration.current
+    val isCompact =
+        LocalDeviceConfig.current.isCommunicator || LocalDeviceConfig.current.isMindOne
+    val appHeight = configuration.screenHeightDp.dp
+
+    val isAppBarExpandable = when (layoutType) {
+        LayoutType.COVER -> false
+        LayoutType.SMALL -> false
+        LayoutType.COMPACT -> !isLandscape && !isCompact && appHeight >= 460.dp
+        LayoutType.MEDIUM -> true
+        LayoutType.EXPANDED -> true
+    }
+
     val hazeState = rememberHazeState()
 
-    val coverScreenBackgroundColor = Color.Black
-    val coverScreenContentColor = Color.White
+    val contentHorizontalPadding = coverValue(LargestPadding, NoSpacing)
+    val contentTopPadding = coverValue(LargestPadding, MediumPadding)
+    val contentBottomPadding = coverValue(LargestPadding, MediumPadding)
 
     ActivityScreen(
         titleText = stringResource(id = R.string.settings),
-
         navigationIconStartPadding = MediumPadding,
         navigationIconPadding = MediumPadding,
         navigationIconSpacing = NoSpacing,
@@ -138,15 +156,11 @@ fun CoverSettings(
                 modifier = Modifier.size(24.dp)
             )
         },
-        expandable = false,
+        expandable = isAppBarExpandable,
 
         onNavigationIconClick = onNavigateBack,
         hasNavigationIconExtraContent = false,
         actions = {},
-        screenBackgroundColor = coverScreenBackgroundColor,
-        contentBackgroundColor = coverScreenBackgroundColor,
-        appBarNavigationIconContentColor = coverScreenContentColor,
-        contentCornerRadius = NoCornerRadius,
         modifier = Modifier.hazeSource(hazeState),
         content = { _ ->
             Column(
@@ -154,8 +168,11 @@ fun CoverSettings(
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
                     .padding(
+                        start = contentHorizontalPadding,
+                        end = contentHorizontalPadding,
+                        top = contentTopPadding,
                         bottom = WindowInsets.safeDrawing.asPaddingValues()
-                            .calculateBottomPadding() + MediumPadding, top = MediumPadding
+                            .calculateBottomPadding() + contentBottomPadding
                     )
             ) {
                 SettingsItems(
@@ -166,13 +183,6 @@ fun CoverSettings(
                     currentLanguage = currentLanguage,
                     currentFormat = currentFormattedDateTime,
                     appVersion = appVersion,
-                    tileBackgroundColor = coverScreenBackgroundColor,
-                    tileContentColor = coverScreenContentColor,
-                    tileSubtitleColor = coverScreenContentColor.copy(alpha = 0.7f),
-                    tileShapeOverride = RoundedCornerShape(MediumLargeCornerRadius),
-                    tileHorizontalPadding = MediumPadding,
-                    tileVerticalPadding = MediumPadding,
-                    useGroupStyling = false,
                     onNavigateToDeveloperOptions = onNavigateToDeveloperOptions,
                     state = state,
                     googleAuthUiClient = googleAuthUiClient,
@@ -191,13 +201,18 @@ fun CoverSettings(
         label = "dialogHazeProgress"
     )
 
+    val dialogScrimStyle = remember {
+        HazeBlurStyle { alpha(dialogHazeProgress) }
+    }
+
     if (dialogHazeProgress > 0f) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .hazeEffect(hazeState) {
-                    alpha = dialogHazeProgress
-                }
+                .hazeBlur(
+                    input = HazeInput.Backdrop(hazeState),
+                    style = dialogScrimStyle,
+                )
         )
     }
 
