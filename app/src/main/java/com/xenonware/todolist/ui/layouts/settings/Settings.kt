@@ -49,7 +49,7 @@ import com.xenonware.todolist.R
 import com.xenonware.todolist.presentation.sign_in.GoogleAuthUiClient
 import com.xenonware.todolist.presentation.sign_in.SignInState
 import com.xenonware.todolist.ui.res.DialogDateTimeFormatSelection
-import com.xenonware.todolist.viewmodel.LayoutType
+import com.xenon.mylibrary.theme.LayoutType
 import com.xenonware.todolist.viewmodel.SettingsViewModel
 import com.xenonware.todolist.viewmodel.classes.SettingsItems
 import dev.chrisbanes.haze.HazeInput
@@ -129,13 +129,13 @@ fun Settings(
         LocalDeviceConfig.current.isCommunicator || LocalDeviceConfig.current.isMindOne
     val appHeight = configuration.screenHeightDp.dp
 
-    val isAppBarExpandable = when (layoutType) {
-        LayoutType.COVER -> false
-        LayoutType.SMALL -> false
-        LayoutType.COMPACT -> !isLandscape && !isCompact && appHeight >= 460.dp
-        LayoutType.MEDIUM -> true
-        LayoutType.EXPANDED -> true
-    }
+    // The expand rule is shared so every Xenon app agrees on it.
+    val isAppBarExpandable = com.xenon.mylibrary.theme.isAppBarExpandable(
+        layoutType = layoutType,
+        isLandscape = isLandscape,
+        isCompactDevice = isCompact,
+        appHeight = appHeight,
+    )
 
     val hazeState = rememberHazeState()
 

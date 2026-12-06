@@ -41,7 +41,7 @@ import com.xenonware.todolist.R
 import com.xenonware.todolist.presentation.sign_in.GoogleAuthUiClient
 import com.xenonware.todolist.presentation.sign_in.SignInViewModel
 import com.xenonware.todolist.ui.theme.extendedMaterialColorScheme
-import com.xenonware.todolist.viewmodel.LayoutType
+import com.xenon.mylibrary.theme.LayoutType
 import com.xenonware.todolist.viewmodel.TodoViewModel
 import kotlinx.coroutines.delay
 import sh.calvin.reorderable.ReorderableItem

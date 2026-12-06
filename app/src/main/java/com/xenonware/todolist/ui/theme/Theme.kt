@@ -12,6 +12,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -21,6 +22,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.graphics.ColorUtils
 import androidx.core.view.WindowCompat
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import com.xenon.mylibrary.theme.DefaultThemeTransition
+import com.xenon.mylibrary.theme.ThemeTransitionSpec
+import com.xenon.mylibrary.theme.animateColorScheme
+import com.xenon.mylibrary.theme.toCoverMode as commonsToCoverMode
 
 data class ExtendedMaterialColorScheme(
     val inverseError: Color,
@@ -133,11 +140,10 @@ fun ColorScheme.toBlackedOut(): ColorScheme {
     )
 }
 
-fun ColorScheme.toCoverMode(): ColorScheme {
-    return this.copy(
-        background = Color.Black, surfaceContainer = Color.Black, surfaceBright = Color.Black
-    )
-}
+// The cover palette (background/surface all black) and every other cover value now live in
+// Xenon-Commons' `CoverTokens`, so Todo does not re-declare them. Kept as an extension so existing
+// call sites keep compiling.
+fun ColorScheme.toCoverMode(): ColorScheme = commonsToCoverMode()
 
 
 @Composable
@@ -146,6 +152,9 @@ fun XenonTheme(
     useBlackedOutDarkTheme: Boolean = false,
     isCoverMode: Boolean = false,
     dynamicColor: Boolean = true,
+    // Flip to false for previews/tests that must render the final palette immediately.
+    animateThemeChanges: Boolean = true,
+    themeTransition: ThemeTransitionSpec = DefaultThemeTransition,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
@@ -199,12 +208,54 @@ fun XenonTheme(
         }
     }
 
+    // Cross-fade every colour token instead of snapping to the new palette in one frame.
+    //
+    // Cover mode must NOT fade: it is a layout change (no rail, no gutter, different corner
+    // radius), so cross-fading reads as the screen dissolving. Keying the animation on the cover
+    // flag restarts it from the new colours whenever that flag flips, making the cover switch snap
+    // while light/dark/blacked-out still cross-fade.
+    val paletteAnimates = animateThemeChanges && themeTransition.animates
+
+    val animatedColorScheme = if (paletteAnimates) {
+        key(isCoverMode) {
+            animateColorScheme(baseColorScheme, themeTransition)
+        }
+    } else {
+        baseColorScheme
+    }
+
+    // Same key as the Material scheme so a cover-mode flip never leaves half the palette faded.
+    val animatedExtendedColorScheme = if (paletteAnimates) {
+        key(isCoverMode) {
+            val s = tween<Color>(
+                themeTransition.durationMillis,
+                easing = themeTransition.easing
+            )
+            extendedColorScheme.copy(
+                inverseError = animateColorAsState(
+                    extendedColorScheme.inverseError, s, label = "inverseError"
+                ).value,
+                inverseOnError = animateColorAsState(
+                    extendedColorScheme.inverseOnError, s, label = "inverseOnError"
+                ).value,
+                inverseErrorContainer = animateColorAsState(
+                    extendedColorScheme.inverseErrorContainer, s, label = "inverseErrorContainer"
+                ).value,
+                inverseOnErrorContainer = animateColorAsState(
+                    extendedColorScheme.inverseOnErrorContainer, s, label = "inverseOnErrorContainer"
+                ).value,
+            )
+        }
+    } else {
+        extendedColorScheme
+    }
+
     CompositionLocalProvider(
-        LocalExtendedMaterialColorScheme provides extendedColorScheme,
+        LocalExtendedMaterialColorScheme provides animatedExtendedColorScheme,
         LocalIsDarkTheme provides darkTheme
     ) {
         MaterialTheme(
-            colorScheme = baseColorScheme,
+            colorScheme = animatedColorScheme,
             typography = Typography,
             motionScheme = expressive(),
             content = content

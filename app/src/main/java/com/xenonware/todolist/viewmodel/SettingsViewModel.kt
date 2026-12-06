@@ -40,10 +40,6 @@ enum class ThemeSetting(val title: String, val nightModeFlag: Int) {
     SYSTEM("System", AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM)
 }
 
-enum class LayoutType {
-    COVER, SMALL, COMPACT, MEDIUM, EXPANDED
-}
-
 data class FormatOption(val displayName: String, val pattern: String)
 
 private fun getCurrentDateTimeFormatted(pattern: String): String {

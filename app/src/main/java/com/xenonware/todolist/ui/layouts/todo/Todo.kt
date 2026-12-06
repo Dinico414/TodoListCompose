@@ -51,21 +51,17 @@ import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SortByAlpha
-import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.material3.MaterialTheme.typography
-import androidx.compose.material3.ModalNavigationDrawer
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -116,6 +112,7 @@ import com.xenon.mylibrary.res.XenonDialog
 import com.xenon.mylibrary.res.XenonSnackbar
 import com.xenon.mylibrary.theme.DeviceConfigProvider
 import com.xenon.mylibrary.theme.LocalCoverMode
+import com.xenon.mylibrary.theme.coverTokens
 import com.xenon.mylibrary.theme.LocalDeviceConfig
 import com.xenon.mylibrary.theme.QuicksandTitleVariable
 import com.xenon.mylibrary.values.ExtraLargePadding
@@ -140,7 +137,7 @@ import com.xenonware.todolist.ui.res.TaskSheet
 import com.xenonware.todolist.ui.res.TodoListContent
 import com.xenonware.todolist.ui.theme.LocalIsDarkTheme
 import com.xenonware.todolist.ui.theme.extendedMaterialColorScheme
-import com.xenonware.todolist.viewmodel.LayoutType
+import com.xenon.mylibrary.theme.LayoutType
 import com.xenonware.todolist.viewmodel.SnackbarEvent
 import com.xenonware.todolist.viewmodel.TaskEditingViewModel
 import com.xenonware.todolist.viewmodel.TaskViewModel
@@ -362,9 +359,71 @@ fun Todo(
             }
         }
 
+        // ========================================================================
+        // 11. Presentation state — ONE set for both modes
+        // ========================================================================
+        // Cover and compact used to each build their own drawer/inset state inside their own
+        // branch, which is what made this file read as two layouts. Everything that only depends
+        // on the device (not on cover-ness) is resolved once, here, and both modes render from it.
+        val deviceConfig = LocalDeviceConfig.current
+        val configuration = LocalConfiguration.current
+        val isCompact =
+            LocalDeviceConfig.current.isCommunicator || LocalDeviceConfig.current.isMindOne
+        val appHeight = configuration.screenHeightDp.dp
+
+        // The expand rule is shared so every Xenon app agrees on it.
+        val isAppBarExpandable = com.xenon.mylibrary.theme.isAppBarExpandable(
+            layoutType = layoutType,
+            isLandscape = isLandscape,
+            isCompactDevice = isCompact,
+            appHeight = appHeight,
+        )
+
+        val isSpannedUiEnabled by produceState(
+            initialValue = sharedPreferenceManager.spannedUiEnabled
+        ) {
+            val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+                if (key == "spanned_ui_enabled") {
+                    value = sharedPreferenceManager.spannedUiEnabled
+                }
+            }
+            sharedPreferenceManager.sharedPreferences.registerOnSharedPreferenceChangeListener(
+                listener
+            )
+            awaitDispose {
+                sharedPreferenceManager.sharedPreferences.unregisterOnSharedPreferenceChangeListener(
+                    listener
+                )
+            }
+        }
+
+        val spannedCapable = deviceConfig.isSpannedLandscape && isSpannedUiEnabled
+
+        val isLargeScreen =
+            (layoutType == LayoutType.MEDIUM || layoutType == LayoutType.EXPANDED) &&
+                    (!deviceConfig.isSurfaceDuo || spannedCapable)
+
+        // A single drawer state. In cover mode it is only ever used as an overlay (never pinned),
+        // which is what makes cover a *mode* of the same screen rather than its own layout.
+        val drawerState = rememberAdaptiveDrawerState()
+        val isSplitNavigation = !isCoverMode && spannedCapable && drawerState.isPinned
+
+        // Landscape always uses the docked side rail; cover has no rail at all.
+        val useVerticalToolbar = !isCoverMode && isLandscape && !isSplitNavigation
+
+        LaunchedEffect(drawerState.isOpen) {
+            if (!drawerState.isOpen) {
+                todoViewModel.clearAllSelections()
+            }
+        }
+
+        LaunchedEffect(drawerState.isOpen) {
+            todoViewModel.drawerOpenFlow.emit(drawerState.isOpen)
+        }
+
         Box(modifier = Modifier.fillMaxSize()) {
             // ========================================================================
-            // 11. Dialog Haze Backdrop
+            // 12. Dialog Haze Backdrop
             // ========================================================================
             val isAnyDialogOpen = showSortDialog || showFilterDialog ||
                     todoViewModel.showAddListDialog || todoViewModel.showRenameListDialog || todoViewModel.showConfirmDeleteDialog ||
@@ -384,316 +443,15 @@ fun Todo(
                         else Modifier
                     )
             ) {
-                if (isCoverMode) {
-                    // ================================================================
-                    // 12. Cover / Foldable Presentation
-                    // ================================================================
-                    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
-
-                    LaunchedEffect(drawerState.isClosed) {
-                        if (drawerState.isClosed) {
-                            todoViewModel.clearAllSelections()
-                        }
-                    }
-
-                    LaunchedEffect(drawerState.isOpen) {
-                        todoViewModel.drawerOpenFlow.emit(drawerState.isOpen)
-                    }
-
-                    ModalNavigationDrawer(
-                        drawerContent = {
-                            TodoListContent(
-                                viewModel = todoViewModel,
-                                layoutType = LayoutType.COVER,
-                                signInViewModel = signInViewModel,
-                                googleAuthUiClient = googleAuthUiClient,
-                                onDrawerItemClicked = { _ ->
-                                    scope.launch { drawerState.close() }
-                                }
-                            )
-                        }, drawerState = drawerState
-                    ) {
-                        // The Scaffold keeps the bottom bar, but no longer hosts the snackbar: that
-                        // is handed to ActivityScreen below so it renders inside the content pane —
-                        // centred, capped in width, and lifted clear of the floating toolbar. A
-                        // window-level host spanned the whole window.
-                        Scaffold(
-                            bottomBar = {
-                                FloatingToolbarContent(
-                                    hazeState = hazeState,
-                                    onSearchQueryChanged = { newQuery ->
-                                        viewModel.setSearchQuery(newQuery)
-                                    },
-                                    currentSearchQuery = currentSearchQuery,
-                                    lazyListState = lazyListState,
-                                    allowToolbarScrollBehavior = true,
-                                    isSelectedColor = extendedMaterialColorScheme.inverseErrorContainer,
-                                    selectedNoteIds = emptyList(),
-                                    onClearSelection = { },
-                                    isAddModeActive = false,
-                                    onAddModeToggle = {
-                                        onAddNewTask()
-                                    },
-                                    isSearchActive = isSearchActive,
-                                    onIsSearchActiveChange = { isSearchActive = it },
-                                    defaultContent = { iconsAlphaDuration, showActionIconsExceptSearch ->
-                                        Row {
-                                            val iconAlphaTarget = if (isSearchActive) 0f else 1f
-
-                                            val sortIconAlpha by animateFloatAsState(
-                                                targetValue = iconAlphaTarget, animationSpec = tween(
-                                                    durationMillis = iconsAlphaDuration,
-                                                    delayMillis = if (isSearchActive) 0 else 0
-                                                ), label = "SortIconAlpha"
-                                            )
-                                            IconButton(
-                                                onClick = { showSortDialog = true },
-                                                modifier = Modifier.alpha(sortIconAlpha),
-                                                enabled = !isSearchActive && showActionIconsExceptSearch
-                                            ) {
-                                                Icon(
-                                                    Icons.Rounded.SortByAlpha,
-                                                    contentDescription = stringResource(R.string.sort_tasks_description),
-                                                    tint = colorScheme.onSurface
-                                                )
-                                            }
-
-                                            val filterIconAlpha by animateFloatAsState(
-                                                targetValue = iconAlphaTarget, animationSpec = tween(
-                                                    durationMillis = iconsAlphaDuration,
-                                                    delayMillis = if (isSearchActive) 100 else 0
-                                                ), label = "FilterIconAlpha"
-                                            )
-                                            IconButton(
-                                                onClick = { showFilterDialog = true },
-                                                modifier = Modifier.alpha(filterIconAlpha),
-                                                enabled = !isSearchActive && showActionIconsExceptSearch
-                                            ) {
-                                                Icon(
-                                                    Icons.Rounded.FilterAlt,
-                                                    contentDescription = stringResource(R.string.filter_tasks_description),
-                                                    tint = colorScheme.onSurface
-                                                )
-                                            }
-
-                                            val settingsIconAlpha by animateFloatAsState(
-                                                targetValue = iconAlphaTarget, animationSpec = tween(
-                                                    durationMillis = iconsAlphaDuration,
-                                                    delayMillis = if (isSearchActive) 200 else 0
-                                                ), label = "SettingsIconAlpha"
-                                            )
-                                            IconButton(
-                                                onClick = onOpenSettings,
-                                                modifier = Modifier.alpha(settingsIconAlpha),
-                                                enabled = !isSearchActive && showActionIconsExceptSearch
-                                            ) {
-                                                Icon(
-                                                    Icons.Rounded.Settings,
-                                                    contentDescription = stringResource(R.string.settings),
-                                                    tint = colorScheme.onSurface
-                                                )
-                                            }
-                                        }
-                                    },
-                                    contentOverride = if (showTaskSheet) {
-                                        @Composable {
-                                            TodoDueDateRow(
-                                                selectedDueDateMillis = selectedDueDateMillis,
-                                                selectedDueTimeHour = selectedDueTimeHour,
-                                                selectedDueTimeMinute = selectedDueTimeMinute,
-                                                onShowDatePicker = { showDatePicker = true },
-                                                onShowTimePicker = { showTimePicker = true },
-                                                onClearDate = { selectedDueDateMillis = null },
-                                                onClearTime = {
-                                                    selectedDueTimeHour = null
-                                                    selectedDueTimeMinute = null
-                                                },
-                                            )
-                                        }
-                                    } else null,
-                                    fabOverride = if (showTaskSheet) {
-                                        @Composable {
-                                            TodoSaveFab(
-                                                taskEditingViewModel = taskEditingViewModel,
-                                                onSave = { saveTrigger = true },
-                                            )
-                                        }
-                                    } else null,
-                                )
-                            },
-                        ) { scaffoldPadding ->
-                            val coverScreenBackgroundColor = Color.Black
-                            val coverScreenContentColor = Color.White
-
-                            ActivityScreen(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding()
-                                    .hazeSource(hazeState)
-                                    .onSizeChanged { },
-                                titleText = stringResource(id = R.string.app_name),
-
-                                snackbarHost = {
-                                    SnackbarHost(hostState = snackbarHostState) { snackbarData ->
-                                        XenonSnackbar(
-                                            snackbarData = snackbarData,
-                                            maxLines = 2
-                                        )
-                                    }
-                                },
-
-                                expandable = false,
-                                screenBackgroundColor = coverScreenBackgroundColor,
-                                contentBackgroundColor = coverScreenBackgroundColor,
-                                appBarNavigationIconContentColor = coverScreenContentColor,
-                                contentCornerRadius = NoCornerRadius,
-                                navigationIconStartPadding = MediumPadding,
-                                navigationIconPadding = if (state.isSignInSuccessful) SmallPadding else MediumPadding,
-                                navigationIconSpacing = SmallSpacing,
-
-                                navigationIcon = {
-                                    Icon(
-                                        Icons.Rounded.Menu,
-                                        contentDescription = stringResource(R.string.open_navigation_menu),
-                                        modifier = Modifier.size(24.dp)
-                                    )
-                                },
-
-                                onNavigationIconClick = {
-                                    scope.launch {
-                                        if (drawerState.isClosed) drawerState.open() else drawerState.close()
-                                    }
-                                },
-                                hasNavigationIconExtraContent = state.isSignInSuccessful,
-
-                                navigationIconExtraContent = {
-                                    if (state.isSignInSuccessful) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            GoogleProfilBorder(
-                                                isSignedIn = true,
-                                                modifier = Modifier.size(32.dp),
-                                                strokeWidth = 2.5.dp
-                                            )
-
-                                            GoogleProfilePicture(
-                                                noAccIcon = painterResource(id = R.drawable.default_icon),
-                                                profilePictureUrl = userData?.profilePictureUrl,
-                                                contentDescription = stringResource(R.string.profile_picture),
-                                                modifier = Modifier.size(26.dp)
-                                            )
-                                        }
-                                    }
-                                },
-
-                                actions = {},
-
-                                // Cover hosts the bar in this Scaffold's own `bottomBar`, so
-                                // `scaffoldPadding` already includes its height. The ActivityScreen
-                                // padding is intentionally ignored here to avoid double-counting.
-                                content = { _ ->
-                                    TodoTaskList(
-                                        viewModel = viewModel,
-                                        todoItemsWithHeaders = todoItemsWithHeaders,
-                                        currentSearchQuery = currentSearchQuery,
-                                        lazyListState = lazyListState,
-                                        onEditItem = onEditItem,
-                                        contentPadding = scaffoldPadding,
-                                    )
-                                })
-
-                            TodoTaskSheetBackHandler(
-                                showTaskSheet = showTaskSheet,
-                                onBackProgressChange = { backProgress = it },
-                                onDismissRequest = handleDismissRequest,
-                            )
-
-                            TodoTaskSheetOverlay(
-                                showTaskSheet = showTaskSheet,
-                                backProgress = backProgress,
-                                onDismissRequest = handleDismissRequest,
-                                dismissAction = dismissAction,
-                                viewModel = viewModel,
-                                taskEditingViewModel = taskEditingViewModel,
-                                editingTask = editingTask,
-                                todoViewModel = todoViewModel,
-                                isBlackedOut = isBlackedOut,
-                                showDatePicker = showDatePicker,
-                                showTimePicker = showTimePicker,
-                                onShowDatePickerChange = { showDatePicker = it },
-                                onShowTimePickerChange = { showTimePicker = it },
-                                onTaskTitleChange = { textState = it },
-                                saveTrigger = saveTrigger,
-                                onSaveTriggerConsumed = { saveTrigger = false },
-                                onSelectedDueDateMillisChange = { selectedDueDateMillis = it },
-                                onSelectedDueTimeChange = { hour, minute ->
-                                    selectedDueTimeHour = hour
-                                    selectedDueTimeMinute = minute
-                                },
-                            )
-                        }
-                    }
-                } else {
-                    // ================================================================
-                    // 13. Compact / Adaptive Presentation
-                    // ================================================================
-                    val deviceConfig = LocalDeviceConfig.current
-                    val configuration = LocalConfiguration.current
-                    val isCompact =
-                        LocalDeviceConfig.current.isCommunicator || LocalDeviceConfig.current.isMindOne
-                    val appHeight = configuration.screenHeightDp.dp
-
-                    val isAppBarExpandable = when (layoutType) {
-                        LayoutType.COVER -> false
-                        LayoutType.SMALL -> false
-                        LayoutType.COMPACT -> !isLandscape && !isCompact && appHeight >= 460.dp
-                        LayoutType.MEDIUM -> true
-                        LayoutType.EXPANDED -> true
-                    }
-
-                    val isSpannedUiEnabled by produceState(
-                        initialValue = sharedPreferenceManager.spannedUiEnabled
-                    ) {
-                        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-                            if (key == "spanned_ui_enabled") {
-                                value = sharedPreferenceManager.spannedUiEnabled
-                            }
-                        }
-                        sharedPreferenceManager.sharedPreferences.registerOnSharedPreferenceChangeListener(
-                            listener
-                        )
-                        awaitDispose {
-                            sharedPreferenceManager.sharedPreferences.unregisterOnSharedPreferenceChangeListener(
-                                listener
-                            )
-                        }
-                    }
-
-                    val spannedCapable = deviceConfig.isSpannedLandscape && isSpannedUiEnabled
-
-                    val isLargeScreen =
-                        (layoutType == LayoutType.MEDIUM || layoutType == LayoutType.EXPANDED) && (!deviceConfig.isSurfaceDuo || spannedCapable)
-
-                    val drawerState = rememberAdaptiveDrawerState()
-
-                    val isSplitNavigation = spannedCapable && drawerState.isPinned
-
-                    // Landscape always uses the docked side rail. The toolbar lays the rail out
-                    // itself when it is handed this flag, so the screen no longer hosts it in
-                    // ActivityScreen's right sliver; phones get the same rail as tablets rather
-                    // than a second presentation to maintain.
-                    val useVerticalToolbar = isLandscape && !isSplitNavigation
-
-                    LaunchedEffect(drawerState.isOpen) {
-                        if (!drawerState.isOpen) {
-                            todoViewModel.clearAllSelections()
-                        }
-                    }
-
-                    LaunchedEffect(drawerState.isOpen) {
-                        todoViewModel.drawerOpenFlow.emit(drawerState.isOpen)
-                    }
-
-                    val floatingToolbar: @Composable (ToolbarSlot) -> Unit = { slot ->
+                // ================================================================
+                // 12. Single presentation — cover is a mode, not a layout
+                // ================================================================
+                // Cover used to be its own `ModalNavigationDrawer` + `Scaffold` tree. It is now the
+                // same `ActivityScreen` call with cover-specific *parameter values*: the drawer
+                // collapses to `DrawerMode.Overlay` (never pinned, never split) and the app bar /
+                // palette / corner radius are switched by `ActivityScreen` itself from
+                // `LocalCoverMode`. Only the arguments differ between the two modes.
+                val floatingToolbar: @Composable (ToolbarSlot) -> Unit = { slot ->
                         val bottomPaddingNavigationBar =
                             WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
                         val imePaddingValues = WindowInsets.ime.asPaddingValues()
@@ -868,7 +626,6 @@ fun Todo(
                                 selectedDueTimeHour = hour
                                 selectedDueTimeMinute = minute
                             },
-                            isLargeScreen = isLargeScreen,
                             isDrawerPinned = drawerState.isPinned,
                         )
                     }
@@ -938,7 +695,11 @@ fun Todo(
                             drawerState = drawerState,
                             isSpannedMode = spannedCapable,
                             isNavigationTapDisabled = isSplitNavigation,
-                            allowDrawerPinning = !deviceConfig.isSurfaceDuo || spannedCapable,
+                            // Cover mode has no room for a docked drawer and no rail: it must always
+                            // be a swipe/hamburger overlay, never pinned.
+                            allowDrawerPinning = !isCoverMode &&
+                                    (!deviceConfig.isSurfaceDuo || spannedCapable),
+                            pinDrawerByDefaultOnWideScreens = !isCoverMode,
                             drawerWidth = DrawerWidth,
                             toolbar = floatingToolbar,
                             useVerticalToolbar = useVerticalToolbar,
@@ -984,7 +745,6 @@ fun Todo(
                         )
                     }
                 }
-            }
 
             val dialogScrimStyle = remember {
                 HazeBlurStyle { alpha(dialogHazeProgress) }
@@ -1040,21 +800,20 @@ private fun TodoTaskList(
                 .fillMaxSize()
                 .padding(horizontal = if (isCoverMode) NoSpacing else LargestSpacing)
         ) {
-            val emptyStatePadding = if (isCoverMode) {
-                Modifier.padding(contentPadding)
-            } else {
-                Modifier.padding(
-                    top = contentPadding.calculateTopPadding(),
-                    bottom = contentPadding.calculateBottomPadding(),
-                )
-            }
+            // Only the bottom inset is reserved here: `contentPadding`'s top value is the app bar,
+            // which `ActivityScreen` already applied above this composable. Re-applying it pushed
+            // the empty state down by a full toolbar height on a screen with nothing to scroll.
+            val emptyStatePadding = Modifier.padding(
+                bottom = contentPadding.calculateBottomPadding(),
+            )
 
             if (todoItemsWithHeaders.isEmpty() && currentSearchQuery.isBlank()) {
+                // Fill the whole content pane and only inset the bottom, so the icon + text are
+                // centred between the app bar and the toolbar in every layout.
                 Box(
                     modifier = Modifier
-                        .weight(1f)
-                        .then(emptyStatePadding)
-                        .fillMaxWidth(),
+                        .fillMaxSize()
+                        .then(emptyStatePadding),
                     contentAlignment = Alignment.Center
                 ) {
                     Column(
@@ -1081,9 +840,8 @@ private fun TodoTaskList(
             } else if (todoItemsWithHeaders.isEmpty() && currentSearchQuery.isNotBlank()) {
                 Box(
                     modifier = Modifier
-                        .weight(1f)
-                        .then(emptyStatePadding)
-                        .fillMaxWidth(),
+                        .fillMaxSize()
+                        .then(emptyStatePadding),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
@@ -1101,7 +859,7 @@ private fun TodoTaskList(
 
                 LazyColumn(
                     state = lazyListState,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.fillMaxSize(),
                     // Reserved on the *scroll content*, not as padding on the container: a
                     // container pad shrinks the content pane and the exposed surface reads as a
                     // solid bar above the toolbar. Here it is just empty scrollable space.
@@ -1335,7 +1093,6 @@ private fun TodoTaskSheetOverlay(
     onSaveTriggerConsumed: () -> Unit,
     onSelectedDueDateMillisChange: (Long?) -> Unit,
     onSelectedDueTimeChange: (Int?, Int?) -> Unit,
-    isLargeScreen: Boolean = false,
     isDrawerPinned: Boolean = false,
 ) {
     val isCoverMode = LocalCoverMode.current

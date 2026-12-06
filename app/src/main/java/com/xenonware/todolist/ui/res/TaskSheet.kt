@@ -84,6 +84,7 @@ import com.xenon.mylibrary.res.MenuItem
 import com.xenon.mylibrary.res.TopContentBar
 import com.xenon.mylibrary.res.XenonSingleChoiceButtonGroup
 import com.xenon.mylibrary.res.XenonTextField
+import com.xenon.mylibrary.theme.coverTokens
 import com.xenon.mylibrary.values.MediumLargePadding
 import com.xenon.mylibrary.values.MediumPadding
 import com.xenonware.todolist.R
@@ -211,8 +212,10 @@ fun TaskSheet(
     }
 
     val bottomPadding = safeDrawingPaddingBottom + toolbarHeight + 16.dp
+    // Black editor surface in cover/black mode comes from the shared cover tokens.
     val backgroundColor =
-        if (isCoverModeActive || isBlackThemeActive) Color.Black else colorScheme.surfaceContainer
+        if (isCoverModeActive || isBlackThemeActive) coverTokens.contentBackgroundColor
+        else colorScheme.surfaceContainer
 
     if (showListDialog) {
         ListSelectionDialog(

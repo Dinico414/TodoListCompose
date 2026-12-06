@@ -11,6 +11,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.core.view.WindowCompat
@@ -40,29 +42,37 @@ class MainActivity : ComponentActivity() {
         )
     }
 
-    private var lastAppliedTheme: Int = -1
-    private var lastAppliedCoverThemeEnabled: Boolean = false
-    private var lastAppliedBlackedOutMode: Boolean = false
+    /**
+     * Theme preferences are Compose state, not read-once fields.
+     *
+     * They used to be plain `var`s refreshed in `onResume` followed by `recreate()`. That rebuild
+     * threw the whole composition away, so any palette cross-fade had no previous colours to
+     * animate from — the new Activity simply appeared in the new theme. Holding them as state lets
+     * the change happen inside the *same* composition, which is what makes the fade visible.
+     */
+    private val themePreferenceState = mutableStateOf(0)
+    private val blackedOutModeState = mutableStateOf(false)
+    private val coverThemeEnabledState = mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         sharedPreferenceManager = SharedPreferenceManager(applicationContext)
 
-        val initialThemePref = sharedPreferenceManager.theme
-        val initialCoverThemeEnabledSetting = sharedPreferenceManager.coverThemeEnabled
-        val initialBlackedOutMode = sharedPreferenceManager.blackedOutModeEnabled
+        // Seed the delegate once for the cold start only. Subsequent in-app changes are handled in
+        // Compose and must NOT call setDefaultNightMode, because that recreates the Activity.
+        updateAppCompatDelegateTheme(sharedPreferenceManager.theme)
 
-        updateAppCompatDelegateTheme(initialThemePref)
-
-        lastAppliedTheme = initialThemePref
-        lastAppliedCoverThemeEnabled = initialCoverThemeEnabledSetting
-        lastAppliedBlackedOutMode = initialBlackedOutMode
+        themePreferenceState.value = sharedPreferenceManager.theme
+        blackedOutModeState.value = sharedPreferenceManager.blackedOutModeEnabled
+        coverThemeEnabledState.value = sharedPreferenceManager.coverThemeEnabled
 
         setContent {
             val currentContext = LocalContext.current
             val currentContainerSize = LocalWindowInfo.current.containerSize
-            val applyCoverTheme = sharedPreferenceManager.isCoverThemeApplied(currentContainerSize)
+            val applyCoverTheme = remember(currentContainerSize, coverThemeEnabledState.value) {
+                sharedPreferenceManager.isCoverThemeApplied(currentContainerSize)
+            }
 
             LaunchedEffect(Unit) {
                 signInViewModel.signInEvent.collect { event ->
@@ -72,9 +82,9 @@ class MainActivity : ComponentActivity() {
                 }
             }
             ScreenEnvironment(
-                themePreference = lastAppliedTheme,
+                themePreference = themePreferenceState.value,
                 coverTheme = applyCoverTheme,
-                blackedOutModeEnabled = lastAppliedBlackedOutMode
+                blackedOutModeEnabled = blackedOutModeState.value
             ) { layoutType, isLandscape ->
                 Todo(
                     viewModel = viewModel,
@@ -107,24 +117,15 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        val currentThemePref = sharedPreferenceManager.theme
-        val currentCoverThemeEnabledSetting = sharedPreferenceManager.coverThemeEnabled
-        val currentBlackedOutMode = sharedPreferenceManager.blackedOutModeEnabled
-
-        if (currentThemePref != lastAppliedTheme ||
-            currentCoverThemeEnabledSetting != lastAppliedCoverThemeEnabled ||
-            currentBlackedOutMode != lastAppliedBlackedOutMode
-        ) {
-            if (currentThemePref != lastAppliedTheme) {
-                updateAppCompatDelegateTheme(currentThemePref)
-            }
-
-            lastAppliedTheme = currentThemePref
-            lastAppliedCoverThemeEnabled = currentCoverThemeEnabledSetting
-            lastAppliedBlackedOutMode = currentBlackedOutMode
-
-            recreate()
-        }
+        // Push the current preferences into the Compose state that `setContent` reads. No
+        // `recreate()`: the colour change is applied in place so it can cross-fade.
+        //
+        // `updateAppCompatDelegateTheme` is deliberately NOT called here. It maps to
+        // `AppCompatDelegate.setDefaultNightMode`, which recreates the Activity and would both
+        // defeat the animation and double-apply the theme.
+        themePreferenceState.value = sharedPreferenceManager.theme
+        coverThemeEnabledState.value = sharedPreferenceManager.coverThemeEnabled
+        blackedOutModeState.value = sharedPreferenceManager.blackedOutModeEnabled
     }
 
     override fun attachBaseContext(newBase: Context) {
