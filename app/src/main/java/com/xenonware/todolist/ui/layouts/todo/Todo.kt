@@ -85,6 +85,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -110,9 +111,10 @@ import com.xenon.mylibrary.res.SpannedModeFAB
 import com.xenon.mylibrary.res.ToolbarSlot
 import com.xenon.mylibrary.res.XenonDialog
 import com.xenon.mylibrary.res.XenonSnackbar
+import com.xenon.mylibrary.shouldUseVerticalToolbar
 import com.xenon.mylibrary.theme.DeviceConfigProvider
+import com.xenon.mylibrary.theme.LayoutType
 import com.xenon.mylibrary.theme.LocalCoverMode
-import com.xenon.mylibrary.theme.coverTokens
 import com.xenon.mylibrary.theme.LocalDeviceConfig
 import com.xenon.mylibrary.theme.QuicksandTitleVariable
 import com.xenon.mylibrary.values.ExtraLargePadding
@@ -120,7 +122,6 @@ import com.xenon.mylibrary.values.LargestPadding
 import com.xenon.mylibrary.values.LargestSpacing
 import com.xenon.mylibrary.values.MediumLargePadding
 import com.xenon.mylibrary.values.MediumPadding
-import com.xenon.mylibrary.values.NoCornerRadius
 import com.xenon.mylibrary.values.NoSpacing
 import com.xenon.mylibrary.values.SmallPadding
 import com.xenon.mylibrary.values.SmallSpacing
@@ -137,7 +138,6 @@ import com.xenonware.todolist.ui.res.TaskSheet
 import com.xenonware.todolist.ui.res.TodoListContent
 import com.xenonware.todolist.ui.theme.LocalIsDarkTheme
 import com.xenonware.todolist.ui.theme.extendedMaterialColorScheme
-import com.xenon.mylibrary.theme.LayoutType
 import com.xenonware.todolist.viewmodel.SnackbarEvent
 import com.xenonware.todolist.viewmodel.TaskEditingViewModel
 import com.xenonware.todolist.viewmodel.TaskViewModel
@@ -366,10 +366,12 @@ fun Todo(
         // branch, which is what made this file read as two layouts. Everything that only depends
         // on the device (not on cover-ness) is resolved once, here, and both modes render from it.
         val deviceConfig = LocalDeviceConfig.current
+        val density = LocalDensity.current
+        val screenWidthDp = with(density) { appSize.width.toDp() }.value.toInt()
         val configuration = LocalConfiguration.current
-        val isCompact =
-            LocalDeviceConfig.current.isCommunicator || LocalDeviceConfig.current.isMindOne
+        val isCompact = LocalDeviceConfig.current.isCommunicator || LocalDeviceConfig.current.isMindOne
         val appHeight = configuration.screenHeightDp.dp
+
 
         // The expand rule is shared so every Xenon app agrees on it.
         val isAppBarExpandable = com.xenon.mylibrary.theme.isAppBarExpandable(
@@ -396,7 +398,6 @@ fun Todo(
                 )
             }
         }
-
         val spannedCapable = deviceConfig.isSpannedLandscape && isSpannedUiEnabled
 
         val isLargeScreen =
@@ -409,7 +410,10 @@ fun Todo(
         val isSplitNavigation = !isCoverMode && spannedCapable && drawerState.isPinned
 
         // Landscape always uses the docked side rail; cover has no rail at all.
-        val useVerticalToolbar = !isCoverMode && isLandscape && !isSplitNavigation
+        val useVerticalToolbar = shouldUseVerticalToolbar(
+            isLandscapeWindow = isLandscape,
+            windowWidth = screenWidthDp.dp,
+        ) && !isCoverMode && !isSplitNavigation
 
         LaunchedEffect(drawerState.isOpen) {
             if (!drawerState.isOpen) {
