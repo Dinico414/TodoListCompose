@@ -31,7 +31,7 @@ googleid = "1.2.1"
 firebaseFirestore = "27.3.0"
 
 
-xenonCommons = "4.0-rc5"
+xenonCommons = "4.0"
 #noinspection UnusedVersionCatalogEntry
 xenonUi = "4.0"
 
