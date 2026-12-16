@@ -39,8 +39,9 @@ import com.xenon.mylibrary.res.DialogThemeSelection
 import com.xenon.mylibrary.res.DialogVersionNumber
 import com.xenon.mylibrary.res.ThemeSetting
 import com.xenon.mylibrary.theme.DeviceConfigProvider
-import com.xenon.mylibrary.theme.LocalDeviceConfig
+import com.xenon.mylibrary.theme.LayoutType
 import com.xenon.mylibrary.theme.coverValue
+import com.xenon.mylibrary.theme.rememberIsAppBarExpandable
 import com.xenon.mylibrary.values.LargestPadding
 import com.xenon.mylibrary.values.MediumPadding
 import com.xenon.mylibrary.values.NoSpacing
@@ -49,7 +50,6 @@ import com.xenonware.todolist.R
 import com.xenonware.todolist.presentation.sign_in.GoogleAuthUiClient
 import com.xenonware.todolist.presentation.sign_in.SignInState
 import com.xenonware.todolist.ui.res.DialogDateTimeFormatSelection
-import com.xenon.mylibrary.theme.LayoutType
 import com.xenonware.todolist.viewmodel.SettingsViewModel
 import com.xenonware.todolist.viewmodel.classes.SettingsItems
 import dev.chrisbanes.haze.HazeInput
@@ -125,16 +125,10 @@ fun Settings(
 
 
     val configuration = LocalConfiguration.current
-    val isCompact =
-        LocalDeviceConfig.current.isCommunicator || LocalDeviceConfig.current.isMindOne
-    val appHeight = configuration.screenHeightDp.dp
+        val appHeight = configuration.screenHeightDp.dp
 
-    // The expand rule is shared so every Xenon app agrees on it.
-    val isAppBarExpandable = com.xenon.mylibrary.theme.isAppBarExpandable(
-        layoutType = layoutType,
-        isLandscape = isLandscape,
-        isCompactDevice = isCompact,
-        appHeight = appHeight,
+    val isAppBarExpandable = rememberIsAppBarExpandable(
+        windowHeightDp = appHeight,
     )
 
     val hazeState = rememberHazeState()

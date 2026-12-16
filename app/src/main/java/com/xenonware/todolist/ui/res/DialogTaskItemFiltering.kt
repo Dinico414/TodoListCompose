@@ -64,7 +64,7 @@ fun DialogTaskItemFiltering(
     LaunchedEffect(initialFilterStates) {
         checkedAttributesInDialog.clear()
         var foundActiveExcludeFilter = false
-        initialFilterStates.forEach { (attribute, state) ->
+        initialFilterStates.forEach { [attribute, state] ->
             if (state == FilterState.INCLUDED) {
                 checkedAttributesInDialog[attribute] = true
             } else if (state == FilterState.EXCLUDED) {

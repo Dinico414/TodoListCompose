@@ -67,7 +67,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -85,6 +84,7 @@ import com.xenon.mylibrary.res.TopContentBar
 import com.xenon.mylibrary.res.XenonSingleChoiceButtonGroup
 import com.xenon.mylibrary.res.XenonTextField
 import com.xenon.mylibrary.theme.coverTokens
+import com.xenon.mylibrary.values.LargestPadding
 import com.xenon.mylibrary.values.MediumLargePadding
 import com.xenon.mylibrary.values.MediumPadding
 import com.xenonware.todolist.R
@@ -182,9 +182,6 @@ fun TaskSheet(
     val topPadding = 4.dp + safeDrawingPaddingTop - safeDrawingPaddingTop * backProgress
     val animatedTopPadding = if (topPadding < 16.dp) 16.dp else topPadding
 
-    // The drawer is what actually takes the left edge, not the screen size. A large screen with the
-    // drawer unpinned has nothing there, so it still needs the start inset; a pinned drawer owns it
-    // and the sheet must start flush with the content instead.
     val safeDrawingPaddingStart =
         if (isDrawerPinned) {
             0.dp
@@ -196,10 +193,8 @@ fun TaskSheet(
         WindowInsets.safeDrawing.only(WindowInsetsSides.End).asPaddingValues()
             .calculateEndPadding(layoutDirection)
 
-    val adaptivePaddingStart =
-        if (safeDrawingPaddingStart <= 16.dp) 16.dp - safeDrawingPaddingStart else safeDrawingPaddingStart
-    val adaptivePaddingEnd =
-        if (safeDrawingPaddingEnd <= 16.dp) 16.dp - safeDrawingPaddingEnd else safeDrawingPaddingEnd
+    val adaptivePaddingStart = LargestPadding + safeDrawingPaddingStart
+    val adaptivePaddingEnd = LargestPadding + safeDrawingPaddingEnd
 
     val safeDrawingPaddingBottom = if (WindowInsets.ime.asPaddingValues()
             .calculateBottomPadding() > WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)

@@ -362,23 +362,15 @@ fun Todo(
         // ========================================================================
         // 11. Presentation state — ONE set for both modes
         // ========================================================================
-        // Cover and compact used to each build their own drawer/inset state inside their own
-        // branch, which is what made this file read as two layouts. Everything that only depends
-        // on the device (not on cover-ness) is resolved once, here, and both modes render from it.
         val deviceConfig = LocalDeviceConfig.current
         val density = LocalDensity.current
         val screenWidthDp = with(density) { appSize.width.toDp() }.value.toInt()
         val configuration = LocalConfiguration.current
-        val isCompact = LocalDeviceConfig.current.isCommunicator || LocalDeviceConfig.current.isMindOne
         val appHeight = configuration.screenHeightDp.dp
 
 
-        // The expand rule is shared so every Xenon app agrees on it.
-        val isAppBarExpandable = com.xenon.mylibrary.theme.isAppBarExpandable(
-            layoutType = layoutType,
-            isLandscape = isLandscape,
-            isCompactDevice = isCompact,
-            appHeight = appHeight,
+        val isAppBarExpandable = com.xenon.mylibrary.theme.rememberIsAppBarExpandable(
+            windowHeightDp = appHeight,
         )
 
         val isSpannedUiEnabled by produceState(
