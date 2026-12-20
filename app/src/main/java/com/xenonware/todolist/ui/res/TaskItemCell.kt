@@ -177,6 +177,8 @@ fun TaskItemCell(
     var isStuck by remember { mutableStateOf(true) }
     var shapeAndRowOffsetOverride by remember { mutableFloatStateOf(0f) }
 
+    var armedSwipeAction by remember { mutableStateOf(SwipeDirection.None) }
+
     val effectiveOffsetX = if (isDeleting) shapeAndRowOffsetOverride else offsetX.value
 
     val swipeDirection by remember(offsetX.value) {
@@ -521,6 +523,7 @@ fun TaskItemCell(
                             onDragStarted = {
                                 rawDragOffset = offsetX.value
                                 isStuck = abs(rawDragOffset) < dismissThresholdStartToEnd * 1.0f
+                                armedSwipeAction = SwipeDirection.None
                             },
                             state = rememberDraggableState { delta ->
                                 coroutineScope.launch {
@@ -540,8 +543,17 @@ fun TaskItemCell(
                                             haptic.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
                                         } else {
                                             haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                            armedSwipeAction = if (newRawDrag > 0f) {
+                                                SwipeDirection.StartToEnd
+                                            } else {
+                                                SwipeDirection.EndToStart
+                                            }
                                         }
                                         isStuck = newStuck
+                                    }
+
+                                    if (abs(newRawDrag) < restickDist) {
+                                        armedSwipeAction = SwipeDirection.None
                                     }
 
                                     val friction = 1.8f
@@ -576,10 +588,10 @@ fun TaskItemCell(
                                     )
                                 }
                             },
-                            onDragStopped = { velocity ->
+                            onDragStopped = {
                                 coroutineScope.launch {
-                                    val isDismissRight = velocity >= 4000f || (velocity >= 0f && !isStuck && rawDragOffset > 0f)
-                                    val isDismissLeft = velocity <= -4000f || (velocity <= 0f && !isStuck && rawDragOffset < 0f)
+                                    val isDismissRight = armedSwipeAction == SwipeDirection.StartToEnd
+                                    val isDismissLeft = armedSwipeAction == SwipeDirection.EndToStart
 
                                     if (isDismissRight) {
                                         onToggleCompleted()
@@ -623,6 +635,7 @@ fun TaskItemCell(
 
                                     rawDragOffset = 0f
                                     isStuck = true
+                                    armedSwipeAction = SwipeDirection.None
                                 }
                             })
                         .fillMaxSize()
