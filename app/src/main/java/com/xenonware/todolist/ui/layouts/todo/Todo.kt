@@ -396,12 +396,9 @@ fun Todo(
             (layoutType == LayoutType.MEDIUM || layoutType == LayoutType.EXPANDED) &&
                     (!deviceConfig.isSurfaceDuo || spannedCapable)
 
-        // A single drawer state. In cover mode it is only ever used as an overlay (never pinned),
-        // which is what makes cover a *mode* of the same screen rather than its own layout.
         val drawerState = rememberAdaptiveDrawerState()
         val isSplitNavigation = !isCoverMode && spannedCapable && drawerState.isPinned
 
-        // Landscape always uses the docked side rail; cover has no rail at all.
         val useVerticalToolbar = shouldUseVerticalToolbar(
             isLandscapeWindow = isLandscape,
             windowWidth = screenWidthDp.dp,
@@ -439,14 +436,6 @@ fun Todo(
                         else Modifier
                     )
             ) {
-                // ================================================================
-                // 12. Single presentation — cover is a mode, not a layout
-                // ================================================================
-                // Cover used to be its own `ModalNavigationDrawer` + `Scaffold` tree. It is now the
-                // same `ActivityScreen` call with cover-specific *parameter values*: the drawer
-                // collapses to `DrawerMode.Overlay` (never pinned, never split) and the app bar /
-                // palette / corner radius are switched by `ActivityScreen` itself from
-                // `LocalCoverMode`. Only the arguments differ between the two modes.
                 val floatingToolbar: @Composable (ToolbarSlot) -> Unit = { slot ->
                         val bottomPaddingNavigationBar =
                             WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -625,10 +614,6 @@ fun Todo(
                             isDrawerPinned = drawerState.isPinned,
                         )
                     }
-
-                    // Was a bare `Scaffold` whose padding fed the list. The inset now arrives via
-                    // `ActivityScreen`'s content lambda, so a Scaffold here would have nothing to
-                    // contribute — and reading its padding as well would double-count the inset.
                     Box(modifier = Modifier.fillMaxSize()) {
                         ActivityScreen(
                             modifier = Modifier
@@ -691,8 +676,6 @@ fun Todo(
                             drawerState = drawerState,
                             isSpannedMode = spannedCapable,
                             isNavigationTapDisabled = isSplitNavigation,
-                            // Cover mode has no room for a docked drawer and no rail: it must always
-                            // be a swipe/hamburger overlay, never pinned.
                             allowDrawerPinning = !isCoverMode &&
                                     (!deviceConfig.isSurfaceDuo || spannedCapable),
                             pinDrawerByDefaultOnWideScreens = !isCoverMode,
@@ -719,10 +702,6 @@ fun Todo(
                                     mode = mode
                                 )
                             },
-                            // `contentPadding` carries the full bottom inset (safe drawing + the
-                            // floating toolbar's height + its breathing room). Dropping it was the
-                            // bug: the list then reserved nothing and the last task slid under the
-                            // bar.
                             content = { contentPadding ->
                                 TodoTaskList(
                                     viewModel = viewModel,
@@ -772,10 +751,6 @@ fun Todo(
     }
 }
 
-/**
- * Shared task list body used by both presentations. The compact layout is the baseline; the cover
- * branch only swaps in its own paddings, item keys and reorder animation.
- */
 @Composable
 private fun TodoTaskList(
     viewModel: TaskViewModel,
@@ -783,9 +758,6 @@ private fun TodoTaskList(
     currentSearchQuery: String,
     lazyListState: LazyListState,
     onEditItem: (TaskItem) -> Unit,
-    // Supplied by `ActivityScreen`: the complete bottom inset (safe drawing + the floating
-    // toolbar's height + its breathing room), already correct for every orientation/state. The
-    // app deliberately does no toolbar arithmetic of its own.
     contentPadding: PaddingValues,
 ) {
     val isCoverMode = LocalCoverMode.current
@@ -796,16 +768,11 @@ private fun TodoTaskList(
                 .fillMaxSize()
                 .padding(horizontal = if (isCoverMode) NoSpacing else LargestSpacing)
         ) {
-            // Only the bottom inset is reserved here: `contentPadding`'s top value is the app bar,
-            // which `ActivityScreen` already applied above this composable. Re-applying it pushed
-            // the empty state down by a full toolbar height on a screen with nothing to scroll.
             val emptyStatePadding = Modifier.padding(
                 bottom = contentPadding.calculateBottomPadding(),
             )
 
             if (todoItemsWithHeaders.isEmpty() && currentSearchQuery.isBlank()) {
-                // Fill the whole content pane and only inset the bottom, so the icon + text are
-                // centred between the app bar and the toolbar in every layout.
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -856,9 +823,6 @@ private fun TodoTaskList(
                 LazyColumn(
                     state = lazyListState,
                     modifier = Modifier.fillMaxSize(),
-                    // Reserved on the *scroll content*, not as padding on the container: a
-                    // container pad shrinks the content pane and the exposed surface reads as a
-                    // solid bar above the toolbar. Here it is just empty scrollable space.
                     contentPadding = if (isCoverMode) {
                         PaddingValues(
                             top = NoSpacing,
@@ -915,9 +879,9 @@ private fun TodoTaskList(
                                     if (isCoverMode) {
                                         val isAnyDragActive = draggedItem != null
                                         val targetScale = when {
-                                            isDragging -> 1.0f // Dragged item stays full size
-                                            isAnyDragActive -> 0.95f // Everything else shrinks
-                                            else -> 1.0f // Default
+                                            isDragging -> 1.0f
+                                            isAnyDragActive -> 0.95f
+                                            else -> 1.0f
                                         }
 
                                         val scale by animateFloatAsState(
@@ -1036,10 +1000,6 @@ private fun TodoTaskList(
     }
 }
 
-/**
- * Shared predictive-back handling for the task sheet. Keeps the drag progress in sync and resets it
- * once the sheet is gone.
- */
 @Composable
 private fun TodoTaskSheetBackHandler(
     showTaskSheet: Boolean,
@@ -1065,10 +1025,6 @@ private fun TodoTaskSheetBackHandler(
     }
 }
 
-/**
- * Task sheet overlay (scrim + sliding surface + editor). The compact layout is the baseline; the
- * cover branch keeps its own fade-out timing and corner-radius curve.
- */
 @Composable
 private fun TodoTaskSheetOverlay(
     showTaskSheet: Boolean,
@@ -1181,9 +1137,6 @@ private fun TodoTaskSheetOverlay(
     }
 }
 
-/**
- * Shared due date / time picker row shown in the floating toolbar while the task sheet is open.
- */
 @Composable
 private fun TodoDueDateRow(
     selectedDueDateMillis: Long?,
@@ -1307,9 +1260,6 @@ private fun TodoDueDateRow(
     }
 }
 
-/**
- * Shared save FAB shown while the task sheet is open.
- */
 @Composable
 private fun TodoSaveFab(
     taskEditingViewModel: TaskEditingViewModel,
@@ -1332,10 +1282,6 @@ private fun TodoSaveFab(
     }
 }
 
-/**
- * Shared dialog block: sorting, filtering, list create/rename, delete confirmation and the unsaved
- * changes warning. Identical for both presentations.
- */
 @Composable
 private fun TodoDialogs(
     viewModel: TaskViewModel,

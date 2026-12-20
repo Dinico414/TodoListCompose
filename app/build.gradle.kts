@@ -1,3 +1,5 @@
+@file:Suppress("AvoidDuplicateDependencies")
+
 import com.android.build.api.dsl.ApplicationExtension
 
 plugins {
@@ -15,9 +17,9 @@ configure<ApplicationExtension> {
     defaultConfig {
         applicationId = "com.xenonware.todolist"
         minSdk = 29
-        targetSdk = 37
+        targetSdk = 38
         versionCode = 4
-        versionName = "3.0-rc1"
+        versionName = "3.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "XENON_COMMONS_VERSION", "\"${libs.versions.xenonCommons.get()}\"")
@@ -58,50 +60,49 @@ configure<ApplicationExtension> {
 }
 
 dependencies {
-
+    // Xenon-Commons (theme, adaptive scaffolding, shared UI)
     implementation(libs.xenon.commons)
-    implementation(libs.reorderable)
-    implementation(libs.androidx.material3.window.size.class1.android)
-    implementation(libs.androidx.material3.adaptive)
-    implementation(libs.firebase.auth)
-    implementation(libs.androidx.credentials)
-    implementation(libs.androidx.credentials.play.services.auth)
-    implementation(libs.googleid)
-    implementation(libs.firebase.firestore)
+
     implementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(platform(libs.androidx.compose.bom))
-    implementation(libs.haze)
+    implementation(libs.androidx.material3)
+    implementation(libs.androidx.ui)
+    implementation(libs.androidx.ui.graphics)
+    implementation(libs.androidx.material.icons.extended)
     implementation(libs.androidx.animation.graphics)
-    implementation(libs.kotlinx.serialization.json)
+
+    // AndroidX / lifecycle
+    implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.appcompat)
+    implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.lifecycle.runtime.ktx)
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
+    implementation(libs.androidx.navigation.compose)
+
+    // UI extras
+    implementation(libs.haze)
     implementation(libs.haze.blur)
     implementation(libs.haze.blur.materials)
     implementation(libs.accompanist.systemuicontroller)
-    implementation(libs.androidx.core.ktx)
-    implementation(libs.androidx.lifecycle.runtime.ktx)
-    implementation(libs.androidx.activity.compose)
-    implementation(libs.ui)
-    implementation(libs.androidx.appcompat)
-    implementation(libs.mathparser.org.mxparser)
-    implementation(libs.ui.graphics)
-    implementation(libs.ui.tooling.preview)
-    implementation(libs.material3)
-    implementation(libs.androidx.lifecycle.viewmodel.compose)
-    implementation(platform(libs.androidx.compose.bom))
-    implementation(libs.androidx.ui)
-    implementation(libs.androidx.ui.graphics)
+    implementation(libs.reorderable)
+
+    // Data / serialization
+    implementation(libs.kotlinx.serialization.json)
+
+    // Auth + cloud sync
+    implementation(libs.firebase.auth)
+    implementation(libs.firebase.firestore)
+    implementation(libs.androidx.credentials)
+    implementation(libs.androidx.credentials.play.services.auth)
+    implementation(libs.googleid)
+
+    // Tooling
     implementation(libs.androidx.ui.tooling.preview)
-    implementation(libs.androidx.material3)
+    debugImplementation(libs.androidx.ui.tooling)
+
+    // Tests
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.junit)
-    androidTestImplementation(libs.androidx.espresso.core)
-    androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.ui.test.junit4)
-    debugImplementation(libs.androidx.ui.tooling)
     debugImplementation(libs.androidx.ui.test.manifest)
-    implementation(libs.androidx.material.icons.extended)
-
-    implementation (libs.firebase.auth.ktx)
-    implementation (libs.play.services.auth)
-    implementation (libs.androidx.navigation.compose)
-    implementation (libs.coil.compose)
 }

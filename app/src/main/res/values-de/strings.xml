@@ -25,9 +25,9 @@
     <string name="sign_out">Abmelden</string>
     <string name="sign_in_with_google">Mit Google anmelden</string>
     <string name="version">Version</string>
-    <string name="app_version">App-Version</string>
-    <string name="xenon_ui_version">Xenon UI-Version</string>
-    <string name="xenon_commons_version">Xenon Commons-Version</string>
+    <string name="app_version">App:</string>
+    <string name="xenon_ui_version">Xenon UI:</string>
+    <string name="xenon_commons_version">Xenon Commons:</string>
     <string name="buy_me_a_coffee">Kauf mir einen Kaffee</string>
     <string name="buy_me_a_coffee_description">Unterstütze den Entwickler von %1$s</string>
 
