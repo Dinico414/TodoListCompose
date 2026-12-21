@@ -1,7 +1,6 @@
 package com.xenonware.todolist.viewmodel.classes
 
 import com.google.firebase.firestore.Exclude
-import com.google.firebase.firestore.PropertyName
 import kotlinx.serialization.Serializable
 
 @Suppress("unused")
@@ -11,13 +10,12 @@ data class TodoItem(
     var id: String = "",
     var title: String = "",
     @get:Exclude var isSelectedForAction: Boolean = false,
-    @PropertyName("isOffline")
+    var updatedAt: Long = 0L,
+    @get:Exclude
+    @Deprecated("Groups are always online; this is only a legacy decode target.")
+    @Suppress("DEPRECATION")
     var isOffline: Boolean = false
 ) {
     constructor() : this(id = "", title = "", isSelectedForAction = false, isOffline = false)
 
-    // Backwards compatibility for Firestore when id was stored as a Number
-    fun setId(id: Long) {
-        this.id = id.toString()
-    }
 }

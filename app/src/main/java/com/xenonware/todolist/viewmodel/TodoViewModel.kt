@@ -56,15 +56,14 @@ class TodoViewModel(
 
     private var firestoreListener: ListenerRegistration? = null
 
+    private val _syncError = MutableStateFlow<String?>(null)
+
     private var currentTodoId = 1
     private val syncingTodoIds = mutableStateSetOf<String>()
     private val offlineTodoIds = mutableStateSetOf<String>()
 
     init {
         loadDrawerItems()
-        auth.currentUser?.uid?.let { uid ->
-            onSignedIn(uid)
-        }
         auth.addAuthStateListener { firebaseAuth ->
             val user = firebaseAuth.currentUser
             Log.d(TAG, "TodoVM auth state changed, user=${user?.uid}")
@@ -76,18 +75,36 @@ class TodoViewModel(
         }
     }
 
+    private var signedInForUid: String? = null
+
     fun onSignedIn(userId: String? = null) {
         val uid = userId ?: auth.currentUser?.uid ?: return
-        Log.d(TAG, "TodoVM.onSignedIn uid=$uid")
+
         startFirestoreListener(uid)
+
+        if (signedInForUid == uid) {
+            Log.d(TAG, "TodoVM.onSignedIn uid=$uid (already reconciled)")
+            return
+        }
+        signedInForUid = uid
+        Log.d(TAG, "TodoVM.onSignedIn uid=$uid")
+
         syncListsToCloud(uid)
     }
 
     fun onSignedOut() {
+        val hadSignedInThisSession = signedInForUid != null
+
         firestoreListener?.remove()
         firestoreListener = null
+        signedInForUid = null
 
-        val localLists = drawerItems.filter { it.isOffline || it.id == DEFAULT_LIST_ID }
+        if (!hadSignedInThisSession) {
+            Log.d(TAG, "TodoVM onSignedOut ignored (transient null before first sign-in)")
+            return
+        }
+
+        val localLists = drawerItems.filter { it.id == DEFAULT_LIST_ID }
         if (localLists.size != drawerItems.size) {
             drawerItems.clear()
             drawerItems.addAll(localLists)
@@ -111,14 +128,36 @@ class TodoViewModel(
     private fun loadDrawerItems() {
         val loadedItems = prefsManager.drawerTodoItems.toMutableList()
         if (loadedItems.none { it.id == DEFAULT_LIST_ID }) {
-            loadedItems.add(0,
-                TodoItem(id = DEFAULT_LIST_ID, title = defaultListName, isSelectedForAction = false, isOffline = false)
+            loadedItems.add(
+                0,
+                TodoItem(
+                    id = DEFAULT_LIST_ID,
+                    title = defaultListName,
+                    isSelectedForAction = false,
+                    updatedAt = System.currentTimeMillis()
+                )
             )
             prefsManager.drawerTodoItems = loadedItems
         }
+        var migratedGroups = 0
+        val normalized = loadedItems.map { item ->
+            @Suppress("DEPRECATION")
+            if (item.isOffline) {
+                migratedGroups++
+                item.copy(isOffline = false)
+            } else {
+                item
+            }
+        }
+
         drawerItems.clear()
-        drawerItems.addAll(loadedItems)
+        drawerItems.addAll(normalized)
         drawerItems.replaceAll { it.copy(isSelectedForAction = false) }
+
+        if (migratedGroups > 0) {
+            prefsManager.drawerTodoItems = drawerItems.toList()
+            Log.d(TAG, "TodoVM migrated $migratedGroups offline group(s) to online")
+        }
 
         currentTodoId = if (drawerItems.isNotEmpty()) {
             (drawerItems.maxOfOrNull { it.id.toIntOrNull() ?: 0 } ?: 0) + 1
@@ -127,7 +166,6 @@ class TodoViewModel(
         }
 
         offlineTodoIds.clear()
-        drawerItems.filter { it.isOffline }.forEach { offlineTodoIds.add(it.id) }
 
         if (drawerItems.none { it.id == _selectedDrawerItemId.value }) {
             _selectedDrawerItemId.value = DEFAULT_LIST_ID
@@ -135,7 +173,7 @@ class TodoViewModel(
 
         taskViewModel.currentSelectedListId = _selectedDrawerItemId.value
         isDrawerSelectionModeActive = false
-        Log.d(TAG, "TodoVM loadDrawerItems loaded=${drawerItems.size} offline=${offlineTodoIds.size}")
+        Log.d(TAG, "TodoVM loadDrawerItems loaded=${drawerItems.size}")
     }
 
     private fun startFirestoreListener(userId: String) {
@@ -144,8 +182,14 @@ class TodoViewModel(
 
         firestoreListener = firestore.collection("tasks").document(userId).collection("user_lists")
             .addSnapshotListener { snapshot, e ->
-                if (e != null || snapshot == null) return@addSnapshotListener
-                Log.d(TAG, "TodoVM listener fired, ${snapshot.documentChanges.size} change(s)")
+                if (e != null) {
+                    Log.e(TAG, "TodoVM listener ERROR", e)
+                    _syncError.value = e.localizedMessage ?: "Group listener failed"
+                    return@addSnapshotListener
+                }
+                if (snapshot == null) return@addSnapshotListener
+                Log.d(TAG, "TodoVM listener fired, ${snapshot.documentChanges.size} change(s), " +
+                    "${snapshot.documents.size} doc(s), fromCache=${snapshot.metadata.isFromCache}")
 
                 for (change in snapshot.documentChanges) {
                     val item = try {
@@ -157,7 +201,7 @@ class TodoViewModel(
                         Log.e(TAG, "TodoVM failed to parse document ${change.document.id}", ex)
                         null
                     }
-                    if (item == null || offlineTodoIds.contains(item.id)) continue
+                    if (item == null) continue
 
                     when (change.type) {
                         DocumentChange.Type.ADDED -> {
@@ -166,18 +210,24 @@ class TodoViewModel(
                                 Log.d(TAG, "TodoVM remote ADD ${item.id}")
                                 drawerItems.add(item.copy(isOffline = false))
                             } else {
-                                if (drawerItems[index].title != item.title) {
-                                    drawerItems[index] = drawerItems[index].copy(title = item.title, isOffline = false)
+                                val newItem = item.copy(isOffline = false)
+                                if (drawerItems[index] != newItem) {
+                                    Log.d(TAG, "TodoVM remote ADD-as-MOD ${item.id}")
+                                    drawerItems[index] = newItem
                                 }
                             }
                         }
                         DocumentChange.Type.MODIFIED -> {
                             val index = drawerItems.indexOfFirst { it.id == item.id }
                             if (index != -1) {
-                                if (drawerItems[index].title != item.title) {
+                                val newItem = item.copy(isOffline = false)
+                                if (drawerItems[index] != newItem) {
                                     Log.d(TAG, "TodoVM remote MOD ${item.id}")
-                                    drawerItems[index] = drawerItems[index].copy(title = item.title, isOffline = false)
+                                    drawerItems[index] = newItem
                                 }
+                            } else {
+                                Log.d(TAG, "TodoVM remote MOD-as-ADD ${item.id}")
+                                drawerItems.add(item.copy(isOffline = false))
                             }
                         }
                         DocumentChange.Type.REMOVED -> {
@@ -195,59 +245,80 @@ class TodoViewModel(
                     }
                 }
                 saveDrawerItems()
+
+                uploadGroupsMissingFromCloud(userId, snapshot.documents.map { it.id }.toSet())
             }
+    }
+
+
+    private fun uploadGroupsMissingFromCloud(userId: String, cloudIds: Set<String>) {
+        if (auth.currentUser?.uid != userId) return
+
+        val missing = drawerItems.filter { it.id !in cloudIds && it.id !in syncingTodoIds }
+        if (missing.isEmpty()) return
+
+        syncingTodoIds.addAll(missing.map { it.id })
+        viewModelScope.launch {
+            try {
+                val batch = firestore.batch()
+                val listsRef = firestore.collection("tasks").document(userId)
+                    .collection("user_lists")
+                missing.forEach { list ->
+                    Log.d(TAG, "TodoVM pushing missing group ${list.id} (${list.title})")
+                    batch.set(
+                        listsRef.document(list.id),
+                        list.copy(updatedAt = System.currentTimeMillis())
+                    )
+                }
+                batch.commit().await()
+                Log.d(TAG, "TodoVM pushed ${missing.size} missing group(s)")
+                _syncError.value = null
+            } catch (e: Exception) {
+                Log.e(TAG, "TodoVM failed to push missing groups", e)
+                _syncError.value = e.localizedMessage ?: "Group upload failed"
+            } finally {
+                syncingTodoIds.removeAll(missing.map { it.id }.toSet())
+            }
+        }
     }
 
     private fun syncListsToCloud(userId: String) {
+        val localLists = drawerItems.toList()
+        if (localLists.isEmpty()) return
+
         viewModelScope.launch {
-            drawerItems.toList().forEach { list ->
-                if (list.isOffline || list.id in syncingTodoIds) return@forEach
-                viewModelScope.launch {
-                    syncingTodoIds.add(list.id)
-                    try {
-                        firestore.collection("tasks").document(userId).collection("user_lists")
-                            .document(list.id).set(list).await()
-                        offlineTodoIds.remove(list.id)
-                    } catch (_: Exception) {
-                    } finally {
-                        syncingTodoIds.remove(list.id)
-                    }
-                }
+            val cloudListIds = try {
+                firestore.collection("tasks").document(userId).collection("user_lists")
+                    .get().await().documents.map { it.id }.toSet()
+            } catch (e: Exception) {
+                Log.e(TAG, "TodoVM could not read cloud list ids, skipping upload", e)
+                return@launch
             }
-        }
 
-        uploadLocalListsIfNeeded(userId)
+            val toUpload = localLists.filter { list ->
+                list.id !in syncingTodoIds && list.id !in cloudListIds
+            }
+            if (toUpload.isEmpty()) return@launch
 
-        viewModelScope.launch {
+            syncingTodoIds.addAll(toUpload.map { it.id })
             try {
-                val cloudSnapshot = firestore.collection("tasks")
-                    .document(userId).collection("user_lists").get().await()
-                val cloudListIds = cloudSnapshot.documents.map { it.id }.toSet()
-                val localListIds = drawerItems.map { it.id }.toSet()
-                val orphaned = cloudListIds - localListIds
-                orphaned.forEach { id ->
-                    if (id != DEFAULT_LIST_ID) {
-                        firestore.collection("tasks").document(userId).collection("user_lists")
-                            .document(id).delete().await()
-                    }
+                val batch = firestore.batch()
+                val listsRef = firestore.collection("tasks").document(userId).collection("user_lists")
+                toUpload.forEach { list ->
+                    batch.set(
+                        listsRef.document(list.id),
+                        list.copy(updatedAt = System.currentTimeMillis())
+                    )
                 }
-            } catch (_: Exception) { }
-        }
-    }
-
-    private fun uploadLocalListsIfNeeded(userId: String) {
-        if (drawerItems.isEmpty()) return
-        viewModelScope.launch {
-            try {
-                val snapshot = firestore.collection("tasks").document(userId)
-                    .collection("user_lists").get().await()
-                val cloudListIds = snapshot.documents.map { it.id }.toSet()
-                val localListsToUpload = drawerItems.filter { !it.isOffline && it.id !in cloudListIds }
-                localListsToUpload.forEach { list ->
-                    firestore.collection("tasks").document(userId).collection("user_lists")
-                        .document(list.id).set(list).await()
-                }
-            } catch (_: Exception) { }
+                batch.commit().await()
+                toUpload.forEach { offlineTodoIds.remove(it.id) }
+                Log.d(TAG, "TodoVM uploaded ${toUpload.size} list(s)")
+            } catch (e: Exception) {
+                Log.e(TAG, "TodoVM initial list upload FAILED for ${toUpload.map { it.id }}", e)
+                _syncError.value = e.localizedMessage ?: "List upload failed"
+            } finally {
+                syncingTodoIds.removeAll(toUpload.map { it.id }.toSet())
+            }
         }
     }
 
@@ -315,14 +386,14 @@ class TodoViewModel(
         showAddListDialog = false
     }
 
-    fun onConfirmAddNewList(newListName: String, forceLocal: Boolean = false) {
+    fun onConfirmAddNewList(newListName: String) {
         if (newListName.isNotBlank()) {
-            val newListId = (currentTodoId++).toString()
+            val newListId = java.util.UUID.randomUUID().toString()
             val newItem = TodoItem(
                 id = newListId,
                 title = newListName.trim(),
                 isSelectedForAction = false,
-                isOffline = forceLocal
+                updatedAt = System.currentTimeMillis()
             )
             drawerItems.add(newItem)
             saveDrawerItems()
@@ -331,31 +402,27 @@ class TodoViewModel(
             isDrawerSelectionModeActive = false
             drawerItems.replaceAll { it.copy(isSelectedForAction = false) }
 
-            if (forceLocal) {
-                offlineTodoIds.add(newListId)
-                Log.d(TAG, "onConfirmAddNewList $newListId stored offline-only")
-            } else {
-                val user = auth.currentUser
-                if (user != null) {
-                    syncingTodoIds.add(newListId)
-                    viewModelScope.launch {
-                        try {
-                            Log.d(TAG, "onConfirmAddNewList $newListId pushing to Firestore")
-                            firestore.collection("tasks").document(user.uid)
-                                .collection("user_lists")
-                                .document(newListId)
-                                .set(newItem)
-                                .await()
-                            Log.d(TAG, "onConfirmAddNewList $newListId pushed OK")
-                        } catch (e: Exception) {
-                            Log.e(TAG, "onConfirmAddNewList $newListId push FAILED", e)
-                        } finally {
-                            syncingTodoIds.remove(newListId)
-                        }
+            val user = auth.currentUser
+            if (user != null) {
+                syncingTodoIds.add(newListId)
+                viewModelScope.launch {
+                    try {
+                        Log.d(TAG, "onConfirmAddNewList $newListId pushing to Firestore")
+                        firestore.collection("tasks").document(user.uid)
+                            .collection("user_lists")
+                            .document(newListId)
+                            .set(newItem)
+                            .await()
+                        Log.d(TAG, "onConfirmAddNewList $newListId pushed OK")
+                    } catch (e: Exception) {
+                        Log.e(TAG, "onConfirmAddNewList $newListId push FAILED", e)
+                        _syncError.value = e.localizedMessage ?: "Group upload failed"
+                    } finally {
+                        syncingTodoIds.remove(newListId)
                     }
-                } else {
-                    Log.d(TAG, "onConfirmAddNewList $newListId no signed-in user, kept local")
                 }
+            } else {
+                Log.d(TAG, "onConfirmAddNewList $newListId no signed-in user, kept local until sign-in")
             }
         }
         closeAddListDialog()
@@ -378,28 +445,31 @@ class TodoViewModel(
             itemToRenameId?.let { idToRename ->
                 val index = drawerItems.indexOfFirst { it.id == idToRename }
                 if (index != -1) {
-                    val updatedItem = drawerItems[index].copy(title = newName.trim())
+                    val updatedItem = drawerItems[index].copy(
+                        title = newName.trim(),
+                        updatedAt = System.currentTimeMillis()
+                    )
                     drawerItems[index] = updatedItem
                     saveDrawerItems()
 
-                    if (!updatedItem.isOffline) {
-                        val user = auth.currentUser
-                        if (user != null) {
-                            syncingTodoIds.add(idToRename)
-                            viewModelScope.launch {
-                                try {
-                                    Log.d(TAG, "onConfirmRenameList $idToRename pushing")
-                                    firestore.collection("tasks").document(user.uid)
-                                        .collection("user_lists")
-                                        .document(idToRename)
-                                        .set(updatedItem)
-                                        .await()
-                                    Log.d(TAG, "onConfirmRenameList $idToRename pushed OK")
-                                } catch (e: Exception) {
-                                    Log.e(TAG, "onConfirmRenameList $idToRename push FAILED", e)
-                                } finally {
-                                    syncingTodoIds.remove(idToRename)
-                                }
+
+                    val user = auth.currentUser
+                    if (user != null) {
+                        syncingTodoIds.add(idToRename)
+                        viewModelScope.launch {
+                            try {
+                                Log.d(TAG, "onConfirmRenameList $idToRename pushing")
+                                firestore.collection("tasks").document(user.uid)
+                                    .collection("user_lists")
+                                    .document(idToRename)
+                                    .set(updatedItem)
+                                    .await()
+                                Log.d(TAG, "onConfirmRenameList $idToRename pushed OK")
+                            } catch (e: Exception) {
+                                Log.e(TAG, "onConfirmRenameList $idToRename push FAILED", e)
+                                _syncError.value = e.localizedMessage ?: "Group rename failed"
+                            } finally {
+                                syncingTodoIds.remove(idToRename)
                             }
                         }
                     }
@@ -440,7 +510,7 @@ class TodoViewModel(
                     val updatedDefault = drawerItems[defaultListIndex].copy(title = defaultListName, isSelectedForAction = false)
                     drawerItems[defaultListIndex] = updatedDefault
 
-                    if (!updatedDefault.isOffline && user != null) {
+                    if (user != null) {
                         viewModelScope.launch {
                             try {
                                 Log.d(TAG, "onConfirmDeleteSelected resetting default list")
@@ -469,7 +539,7 @@ class TodoViewModel(
                     selectedListWasAlteredOrRemoved = true
                 }
 
-                if (!item.isOffline && user != null) {
+                if (user != null) {
                     viewModelScope.launch {
                         try {
                             Log.d(TAG, "onConfirmDeleteSelected deleting list ${item.id}")

@@ -112,24 +112,38 @@ class ExampleUnitTest {
     }
 
     @Test
-    fun firestoreSetterBackwardsCompatibility() {
-        val task = TaskItem()
-        // Simulate Firestore calling setId(Long) for legacy numeric id
-        task.setId(999L)
-        assertEquals("999", task.id)
+    fun firestoreModelClassesHaveNoOverloadedSetters() {
+        val offenders = listOf(TaskItem::class.java, TodoItem::class.java, TaskStep::class.java)
+            .flatMap { clazz ->
+                clazz.methods
+                    .filter { it.name.startsWith("set") && it.parameterCount == 1 }
+                    .groupBy { it.name }
+                    .filterValues { it.size > 1 }
+                    .map { (name, _) -> "${clazz.simpleName}.$name" }
+            }
 
-        // Simulate Firestore calling setIsCompleted(Boolean)
-        task.setIsCompleted(true)
+        assertTrue(
+            "Firestore rejects classes with overloaded setters: $offenders",
+            offenders.isEmpty()
+        )
+    }
+
+    /**
+     * Legacy data must still decode now that the compatibility setters are gone.
+     * This is the behaviour the removed setters were trying to provide.
+     */
+    @Test
+    fun legacyNumericIdsStillDecode() {
+        val json = Json { ignoreUnknownKeys = true }
+
+        val task = json.decodeFromString<TaskItem>(
+            """{"id":999,"task":"legacy","listId":"l1","isCompleted":true}"""
+        )
+        assertEquals("999", task.id)
         assertTrue(task.isCompleted)
 
-        // Simulate Firestore calling setPriority(Long)
-        task.setPriority(1L)
-        assertEquals(Priority.HIGH, task.priority)
-
-        val step = TaskStep()
-        step.setId(55L)
+        val step = json.decodeFromString<TaskStep>("""{"id":55,"text":"s","isCompleted":true}""")
         assertEquals("55", step.id)
-        step.setIsCompleted(true)
         assertTrue(step.isCompleted)
     }
 }

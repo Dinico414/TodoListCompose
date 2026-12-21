@@ -53,27 +53,12 @@ data class TaskItem(
     val creationTimestamp: Long = System.currentTimeMillis(),
     var displayOrder: Int = 0,
     val steps: List<TaskStep> = emptyList(),
+    var updatedAt: Long = 0L,
 
     @PropertyName("isOffline")
     var isOffline: Boolean = false
 ) {
     constructor() : this(id = "", task = "", listId = "", isOffline = false)
-
-    // Backwards compatibility for Firestore when id was stored as a Number
-    fun setId(id: Long) {
-        this.id = id.toString()
-    }
-
-    // Backwards compatibility for Firestore when isCompleted was stored as "completed"
-    fun setIsCompleted(isCompleted: Boolean) {
-        this.isCompleted = isCompleted
-    }
-
-    // Backwards compatibility for Firestore when priority was stored as a Number
-    fun setPriority(priorityNumber: Long) {
-        this.priority = Priority.entries.getOrElse(priorityNumber.toInt()) { Priority.LOW }
-    }
-
     @get:Exclude
     val isHighImportance: Boolean
         get() = priority == Priority.HIGH || priority == Priority.HIGHEST

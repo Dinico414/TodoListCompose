@@ -23,13 +23,4 @@ data class TaskStep(
         displayOrder = 0
     )
 
-    // Backwards compatibility for Firestore when id was stored as a Number
-    fun setId(id: Long) {
-        this.id = id.toString()
-    }
-
-    // Backwards compatibility for Firestore when field was "completed"
-    fun setIsCompleted(isCompleted: Boolean) {
-        this.isCompleted = isCompleted
-    }
 }

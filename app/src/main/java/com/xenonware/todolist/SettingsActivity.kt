@@ -116,8 +116,9 @@ class SettingsActivity : ComponentActivity() {
                                     val offlineTasks = sharedPreferenceManager.taskItems.filter { it.isOffline }
                                     sharedPreferenceManager.taskItems = offlineTasks
 
-                                    val offlineLists = sharedPreferenceManager.drawerTodoItems.filter { it.isOffline || it.id == com.xenonware.todolist.viewmodel.DEFAULT_LIST_ID }
-                                    sharedPreferenceManager.drawerTodoItems = offlineLists
+                                    val keptLists = sharedPreferenceManager.drawerTodoItems
+                                        .filter { it.id == com.xenonware.todolist.viewmodel.DEFAULT_LIST_ID }
+                                    sharedPreferenceManager.drawerTodoItems = keptLists
 
                                     sharedPreferenceManager.isUserLoggedIn = false
                                     settingsViewModel.dismissSignOutDialog()

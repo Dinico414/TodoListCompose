@@ -133,10 +133,6 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
         loadAllTasks()
         applySortingAndFiltering()
 
-        auth.currentUser?.uid?.let { uid ->
-            startRealtimeListenerForFutureChanges(uid)
-        }
-
         auth.addAuthStateListener { firebaseAuth ->
             val user = firebaseAuth.currentUser
             Log.d(TAG, "TaskVM auth state changed, user=${user?.uid}")
@@ -148,28 +144,55 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private var signedInForUid: String? = null
+
     fun onSignedIn(userId: String? = null) {
         val uid = userId ?: auth.currentUser?.uid ?: return
-        Log.d(TAG, "TaskVM.onSignedIn uid=$uid")
 
         startRealtimeListenerForFutureChanges(uid)
 
+        if (signedInForUid == uid) {
+            Log.d(TAG, "TaskVM.onSignedIn uid=$uid (already reconciled)")
+            return
+        }
+        signedInForUid = uid
+        Log.d(TAG, "TaskVM.onSignedIn uid=$uid")
+
         viewModelScope.launch {
-            _allTaskItems.toList().forEach { task ->
-                if (task.isOffline || task.id in syncingTaskIds) return@forEach
-                viewModelScope.launch {
-                    syncingTaskIds.add(task.id)
-                    applySortingAndFiltering()
-                    try {
-                        firestore.collection("tasks").document(uid).collection("user_tasks")
-                            .document(task.id).set(task).await()
-                        offlineTaskIds.remove(task.id)
-                    } catch (_: Exception) {
-                    } finally {
-                        syncingTaskIds.remove(task.id)
-                        applySortingAndFiltering()
-                    }
+            val localTasks = _allTaskItems.toList()
+            if (localTasks.isEmpty()) return@launch
+
+            val cloudIds = try {
+                firestore.collection("tasks").document(uid).collection("user_tasks")
+                    .get().await().documents.map { it.id }.toSet()
+            } catch (e: Exception) {
+                Log.e(TAG, "TaskVM could not read cloud ids, skipping upload", e)
+                return@launch
+            }
+
+            val toUpload = localTasks.filter { task ->
+                !task.isOffline && task.id !in syncingTaskIds && task.id !in cloudIds
+            }
+            if (toUpload.isEmpty()) return@launch
+
+            syncingTaskIds.addAll(toUpload.map { it.id })
+            applySortingAndFiltering()
+            try {
+                val batch = firestore.batch()
+                val tasksRef = firestore.collection("tasks").document(uid).collection("user_tasks")
+                toUpload.forEach { task ->
+                    batch.set(
+                        tasksRef.document(task.id),
+                        task.copy(updatedAt = System.currentTimeMillis())
+                    )
                 }
+                batch.commit().await()
+                toUpload.forEach { offlineTaskIds.remove(it.id) }
+            } catch (e: Exception) {
+                Log.e(TAG, "TaskVM initial upload failed", e)
+            } finally {
+                syncingTaskIds.removeAll(toUpload.map { it.id }.toSet())
+                applySortingAndFiltering()
             }
         }
     }
@@ -177,6 +200,7 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
     fun onSignedOut() {
         firestoreListener?.remove()
         firestoreListener = null
+        signedInForUid = null
 
         val localTasks = _allTaskItems.filter { it.isOffline }
         if (localTasks.size != _allTaskItems.size) {
@@ -209,6 +233,11 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
                     }
                     if (task == null) return@forEach
 
+                    if (task.id in syncingTaskIds) {
+                        Log.d(TAG, "TaskVM skip ${task.id} (local write in flight)")
+                        return@forEach
+                    }
+
                     when (change.type) {
                         DocumentChange.Type.ADDED -> {
                             if (!offlineTaskIds.contains(task.id)) {
@@ -225,12 +254,18 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
                                 val index = _allTaskItems.indexOfFirst { it.id == task.id }
                                 if (index != -1) {
                                     val oldTask = _allTaskItems[index]
-                                    if (oldTask != task) {
+                                    val remoteIsNewer = task.updatedAt >= oldTask.updatedAt
+                                    if (remoteIsNewer && oldTask != task) {
                                         Log.d(TAG, "TaskVM remote MOD ${task.id}")
                                         _allTaskItems[index] = task.copy(isOffline = false)
                                         saveAllTasks()
                                         applySortingAndFiltering()
                                     }
+                                } else if (task.id !in syncingTaskIds) {
+                                    Log.d(TAG, "TaskVM remote MOD-as-ADD ${task.id}")
+                                    _allTaskItems.add(0, task.copy(isOffline = false))
+                                    saveAllTasks()
+                                    applySortingAndFiltering()
                                 }
                             }
                         }
@@ -244,7 +279,44 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
                         }
                     }
                 }
+
+                uploadTasksMissingFromCloud(userId, snapshot.documents.map { it.id }.toSet())
             }
+    }
+
+    private fun uploadTasksMissingFromCloud(userId: String, cloudIds: Set<String>) {
+        if (auth.currentUser?.uid != userId) return
+
+        val missing = _allTaskItems.filter { task ->
+            !task.isOffline && task.id !in cloudIds && task.id !in syncingTaskIds
+        }
+        if (missing.isEmpty()) return
+
+        syncingTaskIds.addAll(missing.map { it.id })
+        applySortingAndFiltering()
+        viewModelScope.launch {
+            try {
+                val batch = firestore.batch()
+                val tasksRef = firestore.collection("tasks").document(userId)
+                    .collection("user_tasks")
+                missing.forEach { task ->
+                    Log.d(TAG, "TaskVM pushing missing task ${task.id}")
+                    batch.set(
+                        tasksRef.document(task.id),
+                        task.copy(updatedAt = System.currentTimeMillis())
+                    )
+                }
+                batch.commit().await()
+                Log.d(TAG, "TaskVM pushed ${missing.size} missing task(s)")
+                missing.forEach { offlineTaskIds.remove(it.id) }
+            } catch (e: Exception) {
+                Log.e(TAG, "TaskVM failed to push missing tasks", e)
+                missing.forEach { offlineTaskIds.add(it.id) }
+            } finally {
+                syncingTaskIds.removeAll(missing.map { it.id }.toSet())
+                applySortingAndFiltering()
+            }
+        }
     }
 
     // ──────────────────────── CRUD WITH SYNC ────────────────────────
@@ -307,7 +379,7 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
     ) {
         if (task.isBlank() || listId.isBlank()) return
 
-        val newId = (currentTaskId++).toString()
+        val newId = java.util.UUID.randomUUID().toString()
         val newTask = TaskItem(
             id = newId,
             task = task.trim(),
@@ -321,6 +393,7 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
             creationTimestamp = System.currentTimeMillis(),
             displayOrder = determineNextDisplayOrder(listId),
             steps = steps,
+            updatedAt = System.currentTimeMillis(),
             isOffline = forceLocal
         )
 
@@ -338,8 +411,10 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
                 try {
                     firestore.collection("tasks").document(uid).collection("user_tasks")
                         .document(newId).set(newTask).await()
+                    Log.d(TAG, "TaskVM uploaded new task $newId")
                 } catch (e: Exception) {
-                    Log.e(TAG, "Failed to upload new task", e)
+                    Log.e(TAG, "Failed to upload new task $newId", e)
+                    offlineTaskIds.add(newId)
                 } finally {
                     syncingTaskIds.remove(newId)
                     applySortingAndFiltering()
@@ -356,7 +431,10 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
         val wasOffline = oldTask.isOffline
         val nowShouldBeOffline = forceLocal || updatedItem.isOffline
 
-        val finalTask = updatedItem.copy(isOffline = nowShouldBeOffline)
+        val finalTask = updatedItem.copy(
+            isOffline = nowShouldBeOffline,
+            updatedAt = System.currentTimeMillis()
+        )
         _allTaskItems[index] = finalTask
 
         if (nowShouldBeOffline) offlineTaskIds.add(finalTask.id)
